@@ -4,6 +4,14 @@ import Phaser from "phaser";
 
 type Hero = InstanceType<typeof Player>;
 const sheets = {
+  "collect-burst": {
+    frameWidth: 112,
+    frameHeight: 108,
+    end: 41,
+    x: 56,
+    y: 94,
+    scale: 0.42,
+  },
   "moon-halo": {
     frameWidth: 64,
     frameHeight: 48,

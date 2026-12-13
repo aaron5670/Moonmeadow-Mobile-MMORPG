@@ -17,6 +17,8 @@ type Hero = InstanceType<typeof Player>;
 type Submit = (deal: Trade) => void;
 const materials: readonly Goods[] = MATERIALS;
 const labels = {
+  egg: "Egg",
+  wool: "Wool",
   carrot: "Carrot",
   pumpkin: "Pumpkin",
   apple: "Apple",

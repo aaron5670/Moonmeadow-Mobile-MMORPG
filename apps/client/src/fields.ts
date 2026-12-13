@@ -12,8 +12,10 @@ import {
   WALK_X,
 } from "@rpg/protocol";
 import Phaser from "phaser";
+import { loadCottage, pasture } from "./cottage";
 
 export function loadFarm(scene: Phaser.Scene) {
+  loadCottage(scene);
   for (const key of [
     "moon-gate",
     "moon-crest",
@@ -291,7 +293,12 @@ function borders(layer: Layer) {
     }
   }
 }
-function orchard(layer: Layer, open: () => void, tend: () => void) {
+function orchard(
+  layer: Layer,
+  open: () => void,
+  tend: () => void,
+  enter: () => void
+) {
   const { scene } = layer;
   const picture = (offset: number, key: string) => {
     const item = scene.add
@@ -302,7 +309,9 @@ function orchard(layer: Layer, open: () => void, tend: () => void) {
   };
   borders(layer);
   moonGate(layer, HOME_X - 112, HOME_Y, open);
-  picture(-10, "cottage").setInteractive({ useHandCursor: true }).on(tap, tend);
+  picture(-10, "cottage")
+    .setInteractive({ useHandCursor: true })
+    .on(tap, enter);
   const bench = picture(-50, "bench");
   const planter = picture(12, "planter");
   const tree = picture(104, "spring");
@@ -336,7 +345,13 @@ function orchard(layer: Layer, open: () => void, tend: () => void) {
     right(garden.right, garden.rightAt, now);
   };
 }
-export function fields(scene: Phaser.Scene, visit: Visit, tend: () => void) {
+export function fields(
+  scene: Phaser.Scene,
+  visit: Visit,
+  tend: () => void,
+  enter: () => void
+) {
+  let herd: ReturnType<typeof pasture> | undefined;
   let layer: Layer | undefined;
   let lights: Layer | undefined;
   let signs: Phaser.GameObjects.Text[] = [];
@@ -351,6 +366,7 @@ export function fields(scene: Phaser.Scene, visit: Visit, tend: () => void) {
     layer = undefined;
     lights = undefined;
     update = undefined;
+    herd = undefined;
     current = undefined;
     signs = [];
     labels = [];
@@ -363,10 +379,14 @@ export function fields(scene: Phaser.Scene, visit: Visit, tend: () => void) {
       if (garden && (last !== state.epoch || revision !== garden.revision)) {
         // The bordering fence sits behind the buildings players place.
         layer ??= scene.add.layer().setDepth(-0.3);
-        update ??= orchard(layer, () => visit(), tend);
+        update ??= orchard(layer, () => visit(), tend, enter);
+        herd ??= pasture(layer, tend);
         update(garden, state.epoch);
         ({ revision } = garden);
         last = state.epoch;
+      }
+      if (garden) {
+        herd?.(garden, state.tick);
       }
       return;
     }

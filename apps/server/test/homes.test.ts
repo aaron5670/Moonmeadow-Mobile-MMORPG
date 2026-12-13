@@ -12,15 +12,18 @@ import type {
   FarmIntent,
   HomeIntent,
   HomeReply,
+  Household,
   Inventory,
   WindowUpdate,
   WorldState,
 } from "@rpg/protocol";
 import {
   ATTACK,
+  DOOR,
   EVICTED,
   FARM,
   FARMED,
+  fruit,
   growSeconds,
   HEAL,
   HOME,
@@ -28,14 +31,18 @@ import {
   HOME_ROOM,
   HOME_X,
   HOME_Y,
+  HOUSEHOLD,
   homeReply,
+  household,
   INVENTORY,
   JOURNAL,
   JUMP,
+  layout,
   MOVE,
   READY,
   REPLACED,
   ROOM,
+  roomAt,
   STREAM,
   TRANSFER,
   TRAVELLED,
@@ -94,6 +101,10 @@ async function play(t: TestContext, client: Client, joining = meadow(client)) {
   const replies: HomeReply[] = [];
   const passes: SeatReservation[] = [];
   const bags: Inventory[] = [];
+  const supplies: Household[] = [];
+  room.onMessage<unknown>(HOUSEHOLD, (raw) =>
+    supplies.push(household.parse(raw))
+  );
   const farmed: string[] = [];
   const terrain: WindowUpdate[] = [];
   const closed: number[] = [];
@@ -163,6 +174,7 @@ async function play(t: TestContext, client: Client, joining = meadow(client)) {
     yard,
     info: info.info,
     bags,
+    supplies,
     stateBytes,
     closed,
     hidden,
@@ -586,3 +598,101 @@ test("failed orchard and access saves leave the published home unchanged", async
   await Promise.all([watching.room.leave(), host.room.leave()]);
   await sleeping(t);
 });
+
+test("cottage visits share decor, reject stale or remote writes and protect chest contents", async (t) => {
+  const owner = await account("Sorrel");
+  const home = await trip(await play(t, owner.client), start);
+  const scout = await play(t, (await account("Petal")).client);
+  const [entry] = await directory(scout, { ...browse, name: "Sorrel" });
+  assert.ok(entry);
+  const guest = await trip(scout, { action: "visit", id: entry.id });
+  const arrange = {
+    action: "arrange",
+    room: 1,
+    slot: 2,
+    item: "sofa",
+    revision: 1,
+  } as const;
+  assert.equal(await home.farm(arrange), "Go to the right room first.");
+  await delay(390);
+  guest.room.send(DOOR, { from: 0, to: 2 });
+  assert.deepEqual(await guest.reply(), {
+    action: "error",
+    message: "That room is unavailable.",
+  });
+  home.room.send(DOOR, { from: 0, to: 1 });
+  assert.deepEqual(await home.reply(), { action: "door" });
+  const location = (player: Session) =>
+    roomAt(player.self() ?? { x: 0, y: 500 });
+  await t.waitFor(() => assert.equal(location(home), 1));
+  await delay(390);
+  guest.room.send(DOOR, { from: 0, to: 1 });
+  assert.deepEqual(await guest.reply(), { action: "door" });
+  await t.waitFor(() => assert.equal(location(guest), 1));
+  assert.equal(await home.farm(arrange), "");
+  await t.waitFor(() =>
+    assert.equal(
+      layout.parse(JSON.parse(guest.yard()?.layout ?? "[]"))[0]?.slots[2],
+      "sofa"
+    )
+  );
+  assert.equal(
+    await guest.farm({ ...arrange, revision: 2, item: "bed" }),
+    "Only the owner can tend this farm."
+  );
+  await delay(240);
+  assert.equal(
+    await home.farm({ ...arrange, item: "bed" }),
+    "Your home has changed. Try again."
+  );
+  home.room.send(DOOR, { from: 1, to: 0 });
+  assert.deepEqual(await home.reply(), { action: "door" });
+  await delay(240);
+  assert.equal(await home.farm({ action: "pick" }), "");
+  const item = seasonFromBag(home.bags.at(-1));
+  await delay(380);
+  home.room.send(DOOR, { from: 0, to: 1 });
+  assert.deepEqual(await home.reply(), { action: "door" });
+  const store = {
+    action: "store",
+    room: 1,
+    item,
+    deposit: true,
+    revision: 3,
+  } as const;
+  assert.equal(await home.farm(store), "");
+  assert.deepEqual(home.bags.at(-1), {});
+  assert.deepEqual(home.supplies.at(-1)?.chests, [{ [item]: 1 }]);
+  assert.equal(
+    await guest.farm({ ...store, deposit: false, revision: 4 }),
+    "Only the owner can tend this farm."
+  );
+  await t.waitFor(() => assert.equal(guest.yard()?.revision, 4));
+  assert.ok(!JSON.stringify(guest.yard()).includes(item));
+  assert.deepEqual(guest.supplies, []);
+  assert.deepEqual(guest.bags, [{}]);
+  await Promise.all([home.room.leave(), guest.room.leave()]);
+  await sleeping(t);
+  const offline = await trip(await play(t, scout.client), {
+    action: "visit",
+    id: entry.id,
+  });
+  await delay(390);
+  offline.room.send(DOOR, { from: 0, to: 1 });
+  assert.deepEqual(await offline.reply(), { action: "door" });
+  await t.waitFor(() => assert.equal(location(offline), 1));
+  assert.equal(offline.yard()?.layout, home.yard()?.layout);
+  assert.deepEqual(offline.supplies, []);
+  const reopened = await trip(await play(t, owner.client), { action: "enter" });
+  assert.equal(reopened.room.roomId, offline.room.roomId);
+  await offline.room.leave();
+  assert.deepEqual(reopened.supplies.at(-1)?.chests, [{ [item]: 1 }]);
+  assert.equal(reopened.yard()?.layout, home.yard()?.layout);
+  await reopened.room.leave();
+  await sleeping(t);
+});
+function seasonFromBag(bag: Inventory | undefined) {
+  const item = fruit.find((key) => bag?.[key]);
+  assert.ok(item);
+  return item;
+}

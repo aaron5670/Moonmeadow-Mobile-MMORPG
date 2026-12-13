@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { CHESTS } from "@rpg/protocol";
 import postgres from "postgres";
 import { defaults } from "../src/character.ts";
+import { cultivate } from "../src/farm.ts";
 import { guests } from "../src/guest.ts";
 import { initialize, storage } from "../src/storage.ts";
 import { workshop } from "../src/workshop.ts";
@@ -327,7 +328,42 @@ test("isolated PostgreSQL guest, stale writer protection and world recovery", {
         await homes.save(gardener, gardener.inventory, ripe, harvested)
       );
       assert.equal(await homes.save(gardener, ripe, {}, harvested), false);
-      assert.deepEqual((await restored.claim(id)).inventory, ripe);
+      const householder = await restored.claim(id);
+      assert.deepEqual(householder.inventory, ripe);
+      const built = await homes.own(id);
+      assert.ok(built);
+      const stored = cultivate(
+        built.garden,
+        ripe,
+        {
+          action: "store",
+          item: "carrot",
+          deposit: true,
+          room: 1,
+          revision: built.revision,
+        },
+        20
+      );
+      assert.ok(typeof stored !== "string");
+      const deposit = { ...built, garden: stored.garden };
+      await assert.rejects(
+        homes.save(householder, ripe, { carrot: 0 }, deposit),
+        {
+          code: "23514",
+        }
+      );
+      assert.deepEqual(await homes.own(id), built);
+      assert.ok(await homes.save(householder, ripe, stored.bag, deposit));
+      assert.equal(
+        await homes.save(householder, stored.bag, {}, deposit),
+        false
+      );
+      const reread = await storage(tx, schema);
+      assert.deepEqual(
+        (await reread.homes.get(built.id))?.garden.cottage.rooms[0]?.chest,
+        { carrot: 1 }
+      );
+      assert.deepEqual(await reread.gathering.inventory(id), stored.bag);
       assert.equal(next.look.name, "Nova");
       assert.deepEqual(next.position, { x: 4104, y: 384 });
       assert.equal(
@@ -364,7 +400,7 @@ test("isolated PostgreSQL guest, stale writer protection and world recovery", {
       assert.equal(await auth.authenticate(signedIn), id);
       assert.equal(await auth.authenticate(upgradedHeaders), undefined);
       const returned = await restored.claim(id);
-      assert.deepEqual(returned.inventory, ripe);
+      assert.deepEqual(returned.inventory, stored.bag);
       assert.deepEqual(returned.look, look);
       assert.equal((await homes.own(id))?.id, home.id);
       const other = await homes.create(visitor, visitor.look.name, "public");

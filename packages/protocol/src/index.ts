@@ -8,13 +8,15 @@ import type { extras } from "./market.ts";
 import type { INGREDIENTS } from "./progression.ts";
 import { GEAR, trainIntent } from "./progression.ts";
 
+export * from "./cottage.ts";
 export * from "./farm.ts";
 export * from "./hollow.ts";
 export * from "./homes.ts";
 export * from "./market.ts";
+export * from "./produce.ts";
 export * from "./progression.ts";
 export * from "./quests.ts";
-export const ROOM = "meadow_v18";
+export const ROOM = "meadow_v19";
 export const TILE = 16;
 export const COLUMNS = 512;
 export const ROWS = 128;

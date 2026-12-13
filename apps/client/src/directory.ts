@@ -1,5 +1,5 @@
 import type { DirectoryQuery, HomeIntent, HomeSummary } from "@rpg/protocol";
-import { action, display, part, picture } from "./farm-panel";
+import { action, display, part, picture } from "./panel-elements";
 
 type Send = (intent: HomeIntent) => void;
 function listing(home: HomeSummary, send: Send) {

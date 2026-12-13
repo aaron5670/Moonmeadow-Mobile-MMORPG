@@ -13,6 +13,10 @@ Come back from Crystal Hollow at dusk and follow the lights west of town. Tap a 
 - **Home settings** offers pumpkin, cherry and spire motifs. Making a home private requires confirmation. Visitors return to Willowbrook. The address disappears from listings and favorites. Reopening requires a fresh visit.
 - The owner can tend two beds, pick seasonal fruit, decorate, cook and eat. Visitors can explore and watch changes. They cannot use the owner's inventory, collect items or edit the garden. There is no progression requirement to receive visitors.
 
+### Cottages
+
+The Hearth, Sunroom and Loft share the garden’s visitor list and access setting. Friends can find a public cottage by exact name or through Favorites and explore every unlocked room while its owner is offline. The owner can change the furniture, walls and floors independently in each room. The room’s chest contents stay private. A hen and a sheep live outdoors. Their next collection times are saved with the garden. See the [play guide](play-guide.md#inside-your-cottage) for controls and costs.
+
 ## What scales with population
 
 The old meadow replicated all gardens and ran out of land at thirteen. Adding streets would still require assigning land and routing people across neighborhoods. A permanent address now belongs to a character. A server room exists only during a visit, reservation or reconnect hold.
@@ -25,7 +29,7 @@ The old meadow replicated all gardens and ran out of land at thirteen. Adding st
 | Occupied home | One room on one Node process, shared 64 × 32 terrain, garden, decorations, players and foxes                |
 | Seats         | Owner plus seven guests, counting pending passes and reconnect holds                                        |
 | Travel        | One outstanding trip per player, ten-second pass, 12-second reconnect hold, up to 16 concurrent room starts |
-| Sleeping home | No room or crop timer. Server timestamps determine growth on return                                         |
+| Sleeping home | No room or timers. Server timestamps determine crop and animal readiness on return                          |
 
 The [housing coordinator](../apps/server/src/housing.ts) serializes cold starts and admissions by home. The [room](../apps/server/src/homestead.ts) denies direct matchmaking. A reservation is single-use and bound to the source session, authenticated account, intended room and access revision. The server verifies the active writer, safe departure and saved checkpoint before moving authority. A rejected trip leaves the source playable. A short-lived recovery record covers interruption between transfer and arrival. Home coordinates never replace outdoor checkpoints.
 
@@ -45,8 +49,10 @@ Use an isolated PostgreSQL instance and set MOONFALL_TEST_DATABASE for the datab
 
 In a local run at 100,000 saved homes and zero occupants, startup read zero homes. Browse and Lantern Walk took 0.14 ms and 0.48 ms at p95. A separate loopback preview test with eight clients measured p95 arrival at 16.0 ms across solo homes and 15.3 ms in one shared home. Empty rooms closed after each cycle. Twenty rapid bursts of eight arrivals reached 53.8 ms p99 event-loop lag, above the 33 ms simulation step. These results cover different workloads. They cannot establish production capacity.
 
+A second local run with starter cottages and zero occupants also read zero homes at startup for 13, 10,000 and 100,000 saved homes. At 100,000, p95 was 0.16 ms for browsing, 5.30 ms for Lantern Walk and 0.22 ms for exact search. Browser tests were running concurrently. These figures measure directory reads only.
+
 Before increasing concurrency, repeat with real network latency and the target database. Measure database waits, resident memory per live room, bytes per player and p99 simulation time during reconnects and bursts. Test physical phones. Multiple workers would require shared matchmaking, exclusive leases with fencing on writes, coordinated travel and failover tests. The meadow still has its own 32-player limit per room.
 
 ### Ideas for later
 
-Keep a spot by the door for a discovery from Crystal Hollow. Let visitors follow three owner-selected Echoes or leave a preset firefly thank-you. Keep these optional, cosmetic and capped. Individual visitor blocking, additional rooms and new themes are separate design work.
+Keep a spot by the door for a discovery from Crystal Hollow. Let visitors follow three owner-selected Echoes or leave a preset firefly thank-you. Keep these optional, cosmetic and capped. Individual visitor blocking and new themes are separate design work.

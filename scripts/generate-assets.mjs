@@ -16,6 +16,7 @@ for (const source of [
   "villagers",
   "village",
   "farm",
+  "cottage",
   "lantern-walk",
   "valley",
 ]) {
@@ -36,6 +37,23 @@ for (const name of [
   "scout",
   "guest",
   "cottage",
+  "cedar",
+  "lagoon",
+  "mulberry",
+  "planks",
+  "slate",
+  "rosewood",
+  "sofa",
+  "bed",
+  "fern",
+  "bookcase",
+  "lampstand",
+  "tea",
+  "coffer",
+  "hen",
+  "sheep",
+  "egg",
+  "wool",
   "moon-gate",
   "moon-crest",
   "walk-lantern",
@@ -94,6 +112,19 @@ for (const name of [
 execFileSync(process.execPath, ["art/moonstep.mjs"], { stdio: "inherit" });
 const fx = ".tools/pixelfx";
 for (const [id, palette] of /** @type {const} */ ([
+  [
+    "pickups/collect-burst",
+    [
+      "#231431",
+      "#713755",
+      "#c36450",
+      "#ffa34f",
+      "#ffdb76",
+      "#acfcca",
+      "#fffbd1",
+      "#ffffff",
+    ],
+  ],
   [
     "nature/healing-bloom",
     [

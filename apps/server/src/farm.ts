@@ -1,11 +1,13 @@
 import type { FarmIntent, Inventory, Work } from "@rpg/protocol";
 import { BUILDINGS, fruit, growSeconds, season, TILE } from "@rpg/protocol";
 import { z } from "zod";
+import { cottage, customize, starter } from "./cottage.ts";
 import { workshopChange } from "./workshop.ts";
 
 const crop = z.enum(["", "carrot", "pumpkin"]);
 const timestamp = z.int().min(0).max(4_294_967_295);
 export const garden = z.strictObject({
+  cottage: cottage.default(starter),
   title: z.string().max(40),
   left: crop,
   right: crop,
@@ -31,6 +33,7 @@ export function newGarden(name: string): GardenData {
     bench: false,
     planter: false,
     buildings: {},
+    cottage: starter(),
   };
 }
 function use(bag: Inventory, item: keyof Inventory) {
@@ -121,6 +124,10 @@ function change(
   intent: FarmIntent,
   now: number
 ) {
+  if ("revision" in intent) {
+    next.cottage = structuredClone(next.cottage);
+    return customize(next.cottage, bag, intent, now);
+  }
   switch (intent.action) {
     case "pick": {
       if (now < next.pickAt) {
