@@ -1,9 +1,41 @@
 import type { Player, Slime, WorldState } from "@rpg/protocol";
-import { ATTACK, HEAL, MAX_HP, SLIME_HP } from "@rpg/protocol";
+import { ATTACK, ELITE_HP, HEAL, maxHealth, SLIME_HP } from "@rpg/protocol";
 import Phaser from "phaser";
 
 type Hero = InstanceType<typeof Player>;
 const sheets = {
+  "quest-complete": {
+    frameWidth: 204,
+    frameHeight: 92,
+    end: 78,
+    x: 102,
+    y: 46,
+    scale: 0.82,
+  },
+  "mana-burst": {
+    frameWidth: 208,
+    frameHeight: 150,
+    end: 54,
+    x: 104,
+    y: 124,
+    scale: 0.47,
+  },
+  thrust: {
+    frameWidth: 196,
+    frameHeight: 76,
+    end: 23,
+    x: 34,
+    y: 62,
+    scale: 0.4,
+  },
+  "double-slash": {
+    frameWidth: 164,
+    frameHeight: 108,
+    end: 24,
+    x: 44,
+    y: 92,
+    scale: 0.43,
+  },
   "sword-slash": {
     frameWidth: 136,
     frameHeight: 104,
@@ -30,6 +62,14 @@ const sheets = {
   },
 };
 export function loadCombat(scene: Phaser.Scene) {
+  for (const key of ["wing", "beetle", "bloom", "spire", "chest", "opened"]) {
+    scene.load.image(key, `/assets/${key}.png`);
+  }
+  scene.load.image("crown", "/assets/crown.png");
+  scene.load.spritesheet("gear", "/assets/gear.png", {
+    frameWidth: 16,
+    frameHeight: 16,
+  });
   scene.load.image("slime", "/assets/slime.png");
   for (const [key, info] of Object.entries(sheets)) {
     scene.load.spritesheet(key, `/assets/${key}.png`, info);
@@ -66,8 +106,10 @@ export function flash(
   fx.play(key);
 }
 
-function slimeView(scene: Phaser.Scene) {
-  const sprite = scene.add.image(0, 0, "slime").setOrigin(0.5, 1).setDepth(1.2);
+function slimeView(scene: Phaser.Scene, elite: boolean) {
+  const key = elite ? "crown" : "slime";
+  const size = elite ? 1.3 : 1;
+  const sprite = scene.add.image(0, 0, key).setOrigin(0.5, 1).setDepth(1.2);
   const health = scene.add
     .rectangle(0, 0, 16, 2, 0xff_65_87)
     .setOrigin(0)
@@ -82,6 +124,9 @@ function slimeView(scene: Phaser.Scene) {
     })
     .setOrigin(0.5, 1)
     .setDepth(2.8);
+  const loot = elite ? "gear" : "materials";
+  const frame = elite ? 4 : 3;
+  const capacity = elite ? ELITE_HP : SLIME_HP;
   let hp = 0;
   let drop = false;
   return {
@@ -94,9 +139,9 @@ function slimeView(scene: Phaser.Scene) {
       if (drop !== slime.drop) {
         ({ drop } = slime);
         if (drop) {
-          sprite.setTexture("materials", 3);
+          sprite.setTexture(loot, frame);
         } else {
-          sprite.setTexture("slime");
+          sprite.setTexture(key);
         }
       }
       const bounce = Math.max(0, Math.sin(time * 0.009 + x * 0.03));
@@ -104,17 +149,20 @@ function slimeView(scene: Phaser.Scene) {
       sprite
         .setVisible(hp > 0 || drop)
         .setPosition(x, y - lift)
-        .setScale(slime.warning ? 1.18 : 1, slime.warning ? 0.68 : 1);
+        .setScale(
+          size * (slime.warning ? 1.18 : 1),
+          size * (slime.warning ? 0.68 : 1)
+        );
       if (slime.warning) {
         sprite.setTint(0xff_aa_76);
       } else {
         sprite.clearTint();
       }
-      warning.setVisible(slime.warning).setPosition(x, y - 18);
+      warning.setVisible(slime.warning).setPosition(x, y - 18 * size);
       health
         .setVisible(hp > 0)
-        .setPosition(x - 8, y - 21)
-        .setScale(hp / SLIME_HP, 1);
+        .setPosition(x - 8, y - 21 * size)
+        .setScale(hp / capacity, 1);
     },
     destroy() {
       sprite.destroy();
@@ -184,7 +232,7 @@ export function combatHud(
       }
       let view = views.get(key);
       if (!view) {
-        view = slimeView(scene);
+        view = slimeView(scene, slime.elite);
         views.set(key, view);
       }
       view.draw(slime, time);
@@ -197,6 +245,7 @@ export function combatHud(
       const label = `${self.hp} HP · ${self.xp} XP`;
       if (stats.textContent !== label) {
         stats.textContent = label;
+        hp.max = maxHealth(self);
         hp.value = self.hp;
         fallen.hidden = self.hp !== 0;
         if (self.hp === 0) {
@@ -204,7 +253,10 @@ export function combatHud(
         }
       }
       disable(attack, !(self.hp && self.grounded) || self.swing !== 0);
-      disable(heal, !self.hp || self.hp === MAX_HP || self.healWait > 0);
+      disable(
+        heal,
+        !self.hp || self.hp === maxHealth(self) || self.healWait > 0
+      );
       const text = self.healWait ? `${self.healWait}s` : "+ Heal";
       if (heal.textContent !== text) {
         heal.textContent = text;

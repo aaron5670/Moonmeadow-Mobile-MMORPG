@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
+import { CHESTS } from "@rpg/protocol";
 import postgres from "postgres";
 import { guests } from "../src/guest.ts";
 import { initialize, storage } from "../src/storage.ts";
@@ -155,6 +156,63 @@ test("isolated PostgreSQL guest, stale writer protection and world recovery", {
       const winner = await (await storage(tx, schema)).claim(id);
       assert.equal(winner.xp, 10);
       assert.equal(winner.inventory.crystal, 1);
+      const core = randomUUID();
+      assert.equal(await restored.reward(id, winner.writer, core, true), 1);
+      assert.equal(
+        await restored.reward(id, winner.writer, core, true),
+        undefined
+      );
+      const bag = await restored.gathering.inventory(id);
+      const crafted = await fresh.apply(
+        { action: "craft", item: "lunar" },
+        node,
+        bag,
+        winner
+      );
+      assert.equal(typeof crafted, "object");
+      const kit = {
+        weapon: "lunar",
+        armor: "",
+        strength: 1,
+        vitality: 1,
+      } as const;
+      assert.equal(await restored.saveProfile(id, owner.writer, kit), false);
+      assert.equal(await restored.saveProfile(id, winner.writer, kit), true);
+      const saved = await (await storage(tx, schema)).claim(id);
+      assert.equal(saved.xp, 40);
+      assert.deepEqual(saved.profile, kit);
+      assert.equal(saved.inventory.lunar, 1);
+      assert.equal(saved.inventory.core, undefined);
+      assert.equal(saved.inventory.crystal, undefined);
+      const [, vault] = CHESTS;
+      assert.equal(await restored.treasure(id, winner.writer, vault), false);
+      assert.equal(await restored.treasure(id, saved.writer, vault), true);
+      assert.equal(await restored.treasure(id, saved.writer, vault), false);
+      const again = await restored.claim(id);
+      assert.equal(again.inventory.thorn, 1);
+      assert.equal(again.xp, 100);
+      assert.equal(await restored.treasure(id, again.writer, vault), false);
+      const active = { ...again.journal, elara: "active" as const };
+      const done = { ...active, elara: "done" as const };
+      assert.equal(
+        await restored.saveJournal(id, saved.writer, again.journal, active, 0),
+        false
+      );
+      assert.equal(
+        await restored.saveJournal(id, again.writer, again.journal, active, 0),
+        true
+      );
+      assert.equal(
+        await restored.saveJournal(id, again.writer, active, done, 60),
+        true
+      );
+      assert.equal(
+        await restored.saveJournal(id, again.writer, active, done, 60),
+        false
+      );
+      const questSave = await restored.claim(id);
+      assert.deepEqual(questSave.journal, done);
+      assert.equal(questSave.xp, 160);
       assert.equal(next.look.name, "Nova");
       assert.deepEqual(next.position, { x: 4104, y: 384 });
       assert.equal(

@@ -97,3 +97,15 @@ for (const [tool, item, ingredients] of [
     assert.equal(inventory[item], 2);
   });
 }
+
+test("gear recipes consume cores once and preserve partial ingredients on rejection", async () => {
+  const bench = workshop(level);
+  const work = { action: "craft", item: "scale" } as const;
+  const poor = { stone: 1 };
+  assert.equal(typeof (await bench.apply(work, node, poor, owner)), "string");
+  assert.deepEqual(poor, { stone: 1 });
+  const gear = await bench.apply(work, node, { stone: 2, core: 2 }, owner);
+  assert.deepEqual(gear, { stone: 1, core: 1, scale: 1 });
+  assert.equal(typeof (await bench.apply(work, node, gear, owner)), "string");
+  assert.deepEqual(gear, { stone: 1, core: 1, scale: 1 });
+});

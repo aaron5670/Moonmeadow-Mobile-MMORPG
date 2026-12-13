@@ -1,8 +1,9 @@
-import {equipment,gearNames} from "./gear";
 import type { Inventory, Work } from "@rpg/protocol";
 import { BUILDINGS, MATERIALS, recipes } from "@rpg/protocol";
+import { equipment, gearNames } from "./gear";
 
-const names = {...gearNames,
+const names = {
+  ...gearNames,
   basket: "Gathering basket",
   axe: "Stone axe",
   banner: "Banner",
@@ -30,10 +31,12 @@ export function workshopHud(
   if (!(stock && make && panel && message && pack)) {
     throw new Error("Missing workshop");
   }
-  const gear=bag.querySelector("#gear");
- const sheet=bag.querySelector<HTMLElement>("#equipment");
- if(!(sheet&&gear))throw new Error("Missing gear panel");
- let pending: Work | undefined;
+  const gear = bag.querySelector("#gear");
+  const sheet = bag.querySelector<HTMLFieldSetElement>("#equipment");
+  if (!(sheet && gear)) {
+    throw new Error("Missing gear panel");
+  }
+  let pending: Work | undefined;
   const submit = (work: Work) => {
     if (pending) {
       return;
@@ -45,25 +48,25 @@ export function workshopHud(
       message.textContent = "No connection.";
     }
   };
-  const kit=equipment(sheet,submit,signal);
-  const page = (crafting: boolean,showGear=false) => {
-    gear.setAttribute("aria-pressed",String(showGear));
-    sheet.hidden=!showGear;
-    bag.scrollTop=0;
-    stock.setAttribute("aria-pressed", String(!crafting&&!showGear));
+  const kit = equipment(sheet, submit, signal);
+  const page = (crafting: boolean, showGear = false) => {
+    gear.setAttribute("aria-pressed", String(showGear));
+    sheet.hidden = !showGear;
+    bag.scrollTop = 0;
+    stock.setAttribute("aria-pressed", String(!(crafting || showGear)));
     make.setAttribute("aria-pressed", String(crafting));
-    list.hidden = crafting||showGear;
+    list.hidden = crafting || showGear;
     panel.hidden = !crafting;
     message.textContent = "";
   };
-  gear.addEventListener("click",()=>page(false,true),{signal});
+  gear.addEventListener("click", () => page(false, true), { signal });
   stock.addEventListener("click", () => page(false), { signal });
   make.addEventListener("click", () => page(true), { signal });
   pack.addEventListener("click", () => submit({ action: "pack" }), { signal });
   signal.addEventListener("abort", () => panel.replaceChildren(), {
     once: true,
   });
-  const rows = (["basket","axe",...BUILDINGS] as const).map((item, index) => {
+  const rows = (["basket", "axe", ...BUILDINGS] as const).map((item, index) => {
     const row = document.createElement("div");
     const icon = document.createElement("span");
     icon.className = "product";
@@ -114,7 +117,8 @@ export function workshopHud(
     };
   });
   return {
-    page,sync:kit.sync,
+    page,
+    sync: kit.sync,
     update(inventory: Inventory) {
       kit.items(inventory);
       for (const update of rows) {
@@ -135,8 +139,10 @@ export function workshopHud(
       if (!error && work) {
         if (work.action === "craft") {
           message.textContent = `${names[work.item]} crafted.`;
-        } else if(work.action==="equip"||work.action==="upgrade"){
-          message.textContent=work.action==="upgrade"?"Stat upgraded.":"Equipment updated.";
+        } else if (work.action === "equip" || work.action === "upgrade") {
+          kit.cooldown();
+          message.textContent =
+            work.action === "upgrade" ? "Stat upgraded." : "Equipment updated.";
         } else {
           bag.close();
         }

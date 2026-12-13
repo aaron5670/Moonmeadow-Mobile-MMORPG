@@ -1,14 +1,19 @@
 import { randomUUID } from "node:crypto";
 import type { Player, WorldState } from "@rpg/protocol";
 import {
+  damage as attackPower,
   COLUMNS,
+  defense,
+  ELITE_HP,
   FLOOR,
-  damage as attackPower,defense,maxHealth, ELITE_HP,
+  inside,
+  maxHealth,
   SLIME_HP,
   Slime,
   TILE,
   WORLD_WIDTH,
 } from "@rpg/protocol";
+import { hollow } from "./hollow.ts";
 import type { Terrain } from "./terrain.ts";
 
 type Hero = InstanceType<typeof Player>;
@@ -24,7 +29,7 @@ interface Nest {
   token: string;
 }
 export function fighter() {
-  return { power:1,nextAttack: 0, hitAt: 0, healAt: 0, revive: 0, immune: 0 };
+  return { power: 1, nextAttack: 0, hitAt: 0, healAt: 0, revive: 0, immune: 0 };
 }
 type Timers = ReturnType<typeof fighter>;
 
@@ -51,11 +56,12 @@ function nests(world: WorldState, terrain: Terrain) {
         right += 1;
       }
       const home = (column + 0.5) * TILE;
-      const elite=(distance-7)%72===24;
-      const slime = new Slime({elite,
+      const elite = (distance - 7) % 72 === 24;
+      const slime = new Slime({
+        elite,
         x: home,
         y: row * TILE,
-        hp: elite?ELITE_HP:SLIME_HP,
+        hp: elite ? ELITE_HP : SLIME_HP,
         warning: false,
         drop: false,
       });
@@ -102,9 +108,9 @@ function target(all: Nest[], hero: Hero) {
   return victim;
 }
 
-function hit(nest: Nest, now: number,power:number) {
+function hit(nest: Nest, now: number, power: number) {
   const { slime } = nest;
-  slime.hp=Math.max(0,slime.hp-power);
+  slime.hp = Math.max(0, slime.hp - power);
   if (slime.hp === 0) {
     slime.warning = false;
     slime.drop = true;
@@ -136,16 +142,18 @@ function chase(nest: Nest, hero: Hero | undefined, now: number, dt: number) {
 
 export function combat(world: WorldState, terrain: Terrain) {
   const all = nests(world, terrain);
+  const dungeon = hollow(world);
   function attack(hero: Hero, timers: Timers, now: number) {
     if (!(hero.hp && hero.grounded) || now < timers.nextAttack) {
       return;
     }
     const victim = target(all, hero);
-    const left = victim ? victim.slime.x < hero.x : hero.left;
+    const left =
+      !inside(hero) && (victim ? victim.slime.x < hero.x : hero.left);
     hero.left = left;
     hero.swing = left ? -1 : 1;
     timers.nextAttack = now + 600;
-    timers.power=attackPower(hero);
+    timers.power = attackPower(hero);
     timers.hitAt = now + 140;
   }
   function heal(hero: Hero, timers: Timers, now: number) {
@@ -172,13 +180,14 @@ export function combat(world: WorldState, terrain: Terrain) {
     }
     if (timers.hitAt > 0 && now >= timers.hitAt) {
       timers.hitAt = 0;
+      dungeon.hit(hero, timers.power);
       const victim = target(all, hero);
       if (
         victim &&
         hero.grounded &&
         (victim.slime.x - hero.x) * hero.swing >= 0
       ) {
-        hit(victim, now,timers.power);
+        hit(victim, now, timers.power);
       }
     }
     if (now >= timers.nextAttack) {
@@ -188,11 +197,11 @@ export function combat(world: WorldState, terrain: Terrain) {
   function recover(
     nest: Nest,
     now: number,
-    collect: (hero: Hero, token: string,elite:boolean) => Promise<boolean>
+    collect: (hero: Hero, token: string, elite: boolean) => Promise<boolean>
   ) {
     const { slime } = nest;
     if (now >= nest.returnAt) {
-      slime.hp=slime.elite?ELITE_HP:SLIME_HP;
+      slime.hp = slime.elite ? ELITE_HP : SLIME_HP;
       slime.drop = false;
       slime.x = nest.home;
       return;
@@ -205,7 +214,7 @@ export function combat(world: WorldState, terrain: Terrain) {
       return;
     }
     nest.pending = true;
-    collect(hero,nest.token,slime.elite)
+    collect(hero, nest.token, slime.elite)
       .then((ok) => {
         if (ok) {
           slime.drop = false;
@@ -219,8 +228,8 @@ export function combat(world: WorldState, terrain: Terrain) {
   function step(
     now: number,
     dt: number,
-    damage: (hero: Hero,elite:boolean) => void,
-    collect: (hero: Hero, token: string,elite:boolean) => Promise<boolean>
+    damage: (hero: Hero, elite: boolean) => void,
+    collect: (hero: Hero, token: string, elite: boolean) => Promise<boolean>
   ) {
     for (const nest of all) {
       const { slime } = nest;
@@ -238,20 +247,26 @@ export function combat(world: WorldState, terrain: Terrain) {
         slime.warning = false;
         nest.ready = now + 950;
         if (hero && Math.abs(hero.x - slime.x) <= 22) {
-          damage(hero,slime.elite);
+          damage(hero, slime.elite);
         }
       }
     }
   }
-  return { attack, heal, updateHero, step };
+  return { attack, heal, updateHero, step, dungeon };
 }
 
-export function hurt(hero: Hero, timers: Timers, now: number,elite=false) {
+export function hurt(
+  hero: Hero,
+  timers: Timers,
+  now: number,
+  elite = false,
+  power = elite ? 32 : 20
+) {
   if (!hero.hp || now < timers.immune) {
     return;
   }
   timers.immune = now + 900;
-  hero.hp = Math.max(0, hero.hp - (elite?32:20)+defense(hero.armor));
+  hero.hp = Math.max(0, hero.hp - Math.max(1, power - defense(hero.armor)));
   if (!hero.hp) {
     hero.swing = 0;
     timers.hitAt = 0;

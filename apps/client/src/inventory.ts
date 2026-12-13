@@ -96,7 +96,8 @@ export function inventoryHud(
   );
 
   return {
-    reply: workshop.reply,sync:workshop.sync,
+    reply: workshop.reply,
+    sync: workshop.sync,
     location: workshop.location,
     items(inventory: Inventory) {
       workshop.update(inventory);

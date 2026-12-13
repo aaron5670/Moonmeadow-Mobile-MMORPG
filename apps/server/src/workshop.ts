@@ -1,4 +1,4 @@
-import type { Inventory, Work, Training } from "@rpg/protocol";
+import type { Inventory, Training, Work } from "@rpg/protocol";
 import {
   BUILDINGS,
   COLUMNS,
@@ -31,7 +31,7 @@ interface Change {
 const solid = /^[1-7]$/u;
 
 function craft(bag: Inventory, item: keyof typeof recipes): Change | string {
-  if (!BUILDINGS.some(key=>key===item) && bag[item]) {
+  if (!BUILDINGS.some((key) => key === item) && bag[item]) {
     return "Already owned.";
   }
   for (const material of INGREDIENTS) {
@@ -54,7 +54,7 @@ function craft(bag: Inventory, item: keyof typeof recipes): Change | string {
 }
 
 function change(
-  work: Exclude<Work,Training>,
+  work: Exclude<Work, Training>,
   inventory: Inventory,
   node: number,
   owner: string,
@@ -168,7 +168,7 @@ export function workshop(
       return version;
     },
     async apply(
-      work: Exclude<Work,Training>,
+      work: Exclude<Work, Training>,
       node: number,
       inventory: Inventory,
       account: Builder

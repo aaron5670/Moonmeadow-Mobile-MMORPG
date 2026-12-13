@@ -1,0 +1,373 @@
+import type {
+  Inventory,
+  Journal,
+  JournalUpdate,
+  Player,
+  QuestIntent,
+  Villager,
+} from "@rpg/protocol";
+import {
+  blankJournal,
+  fulfilled,
+  guides,
+  landmarks,
+  nearby,
+  villagers,
+} from "@rpg/protocol";
+import type Phaser from "phaser";
+import type { Nameplate } from "./avatar";
+import { flash } from "./combat";
+
+type Hero = InstanceType<typeof Player>;
+const tales = {
+  mira: {
+    job: "Cartographer",
+    title: "The missing margins",
+    place: "West of the meadow gate",
+    offer:
+      "Rain washed both edges off my map. Will you walk out to the two survey stones and mark the path for me?",
+    hint: "Follow the gold diamonds on foot. One is just left of me, the other is past Bram. Stand beside each one.",
+    ready:
+      "Two marks, right where the ink ran. Now even a lost Moonfox could find its way home.",
+    thanks: "Your trail is on every map I draw now.",
+  },
+  bram: {
+    job: "Blacksmith",
+    title: "A lighter shield",
+    place: "East of the meadow gate",
+    offer:
+      "My shields weigh more than their owners. How does a Gloomwing fly in all that armor? Let me see a Gloom shell.",
+    hint: "Enter Crystal Hollow and defeat Gloomwing. Open the first chest just beyond its perch. You can keep the shell.",
+    ready:
+      "Hollow ribs! See how they hold the plates apart? Keep that shell. I have a forge to light.",
+    thanks:
+      "Half the weight and twice the strength. The apprentices are delighted.",
+  },
+  elara: {
+    job: "Herbalist",
+    title: "The last bloom",
+    place: "Inside Crystal Hollow, by the entrance",
+    offer:
+      "The roots here flower only in darkness. Could you show me the Bloomthorn that grows beneath Elder Bloom?",
+    hint: "Pass the beetle and watch the ground. Jump the quake, dodge the roots, then open the last chest. Take the exit and come back through the gate.",
+    ready:
+      "Look at that pollen! One grain is enough to start a garden. The Bloomthorn is yours.",
+    thanks: "The first shoots are already turning toward the moon.",
+  },
+};
+function textNode(tag: string, text: string) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  return node;
+}
+function button(label: string, click: () => void) {
+  const node = document.createElement("button");
+  node.type = "button";
+  node.textContent = label;
+  node.onclick = click;
+  return node;
+}
+function objective(book: Journal, id: Villager, met: boolean) {
+  if (id === "mira") {
+    return `${book.west ? "✓" : "◇"} West stone   ${book.east ? "✓" : "◇"} East stone`;
+  }
+  return `${met ? "✓" : "◇"} ${id === "bram" ? "Find the Gloom shell" : "Find Bloomthorn"}`;
+}
+function resident(scene: Phaser.Scene, id: Villager, talk: () => void) {
+  const { x, y, name } = guides[id];
+  const sprite = scene.add.image(x, y, id).setOrigin(0.5, 1).setDepth(0.95);
+  const label = scene.add
+    .text(x, y - 34, "", {
+      fontFamily: "monospace",
+      fontSize: "13px",
+      fontStyle: "bold",
+      backgroundColor: "#19172dee",
+      padding: { x: 4, y: 2 },
+    })
+    .setOrigin(0.5, 1)
+    .setDepth(2.8);
+  const bounds = { x, y: label.y, width: 0 };
+  scene.add
+    .zone(x, y - 19, 25, 48)
+    .setDepth(2.8)
+    .setInteractive({ useHandCursor: true })
+    .on("pointerup", talk);
+  return {
+    update(book: Journal, bag: Inventory) {
+      const status = book[id];
+      let mark = "!";
+      if (status === "done") {
+        mark = "★";
+      }
+      if (status === "active") {
+        mark = fulfilled(book, id, bag) ? "?" : "…";
+      }
+      label
+        .setText(`${mark} ${name}`)
+        .setColor(mark === "?" ? "#8affe0" : "#ffdc82");
+    },
+    draw(time: number, placed: Nameplate[]) {
+      label.setScale(1 / scene.cameras.main.zoom);
+      bounds.width = label.displayWidth;
+      placed.push(bounds);
+      sprite.setY(y + Math.round(Math.sin(time / 460 + x) * 0.65));
+    },
+  };
+}
+function stones(scene: Phaser.Scene) {
+  return (["west", "east"] as const).map((side) => {
+    const x = landmarks[side];
+    const rock = scene.add
+      .graphics()
+      .setPosition(x, guides.mira.y)
+      .setDepth(0.91);
+    rock
+      .fillStyle(0x17_14_2c)
+      .fillRect(-5, -10, 10, 10)
+      .fillRect(-3, -12, 6, 2);
+    rock.fillStyle(0x77_71_95).fillRect(-4, -9, 8, 8).fillRect(-2, -11, 4, 2);
+    rock.fillStyle(0xff_df_89).fillRect(-1, -8, 2, 6).fillRect(-3, -6, 6, 2);
+    const beacon = scene.add
+      .rectangle(x, 0, 6, 6, 0xff_db_70)
+      .setStrokeStyle(1, 0x52_25_4c)
+      .setAngle(45)
+      .setDepth(1.3);
+    return (book: Journal, time: number) => {
+      const active = book.mira === "active";
+      rock.setVisible(active);
+      beacon
+        .setVisible(active && !book[side])
+        .setY(guides.mira.y - 20 + Math.round(2 * Math.sin(time / 240)));
+    };
+  });
+}
+
+export function questHud(
+  scene: Phaser.Scene,
+  send: (intent: QuestIntent) => void,
+  signal: AbortSignal
+) {
+  const dialog = document.querySelector<HTMLDialogElement>("#quests");
+  const toggle = document.querySelector<HTMLButtonElement>("#journal");
+  if (!(dialog && toggle)) {
+    throw new Error("Missing journal");
+  }
+  let hero: Hero | undefined;
+  let book = blankJournal();
+  let bag: Inventory = {};
+  let selected: Villager | undefined;
+  let hint = false;
+  let available = false;
+  let range = "";
+  const markers = stones(scene);
+  const npcs = villagers.map((id) => resident(scene, id, () => open(id)));
+  const close = () => dialog.close();
+  const canTalk = (id: Villager) => hero && nearby(hero, id);
+  function dialogue(id: Villager, ready: boolean) {
+    const story = tales[id];
+    if (book[id] === "done") {
+      return story.thanks;
+    }
+    if (ready) {
+      return story.ready;
+    }
+    if (hint || book[id] === "active") {
+      return story.hint;
+    }
+    return story.offer;
+  }
+  function actions(
+    cardNode: HTMLElement,
+    id: Villager,
+    detail: boolean,
+    ready: boolean
+  ) {
+    const { name } = guides[id];
+    const story = tales[id];
+    const phase = book[id];
+
+    if (!canTalk(id)) {
+      cardNode.append(textNode("small", story.place));
+    } else if (!detail) {
+      cardNode.append(button(`Talk to ${name}`, () => open(id)));
+    } else if (phase === "available" || ready) {
+      if (!(ready || hint)) {
+        cardNode.append(
+          button("Any tips?", () => {
+            hint = true;
+            render();
+          })
+        );
+      }
+      const action = button(ready ? "Claim reward" : "Accept quest", () => {
+        action.disabled = true;
+        send({ id, action: ready ? "claim" : "accept" });
+      });
+      action.className = "primary";
+      cardNode.append(action);
+    }
+  }
+  function card(id: Villager, detail: boolean) {
+    const story = tales[id];
+    const { name, xp } = guides[id];
+    const phase = book[id];
+    const done = phase === "done";
+    const ready = phase === "active" && fulfilled(book, id, bag);
+    const cardNode = document.createElement("article");
+    const portrait = document.createElement("img");
+    portrait.src = `/assets/${id}.png`;
+    portrait.alt = "";
+    const title = textNode("h2", story.title);
+    const byline = textNode("small", `${name} · ${story.job}`);
+    cardNode.append(portrait, title, byline);
+    if (detail) {
+      cardNode.append(textNode("p", dialogue(id, ready)));
+    }
+    if (!done) {
+      cardNode.append(
+        textNode("div", objective(book, id, fulfilled(book, id, bag)))
+      );
+    }
+    const reward = done ? `★ Complete · +${xp} XP` : `+${xp} XP`;
+    cardNode.append(textNode("strong", reward));
+    actions(cardNode, id, detail, ready);
+    if (!(detail || done)) {
+      let status = "Available";
+      if (phase === "active") {
+        status = ready ? "Ready to claim" : "In progress";
+      }
+      byline.textContent = `${name} · ${status}`;
+    }
+    return cardNode;
+  }
+  const render = (error = "") => {
+    const bar = document.createElement("div");
+    bar.className = "topline";
+    const count = villagers.filter((id) => book[id] === "done").length;
+    const title = selected
+      ? guides[selected].name
+      : `Quest journal · ${count}/3`;
+    bar.append(textNode("h1", title), button("Close", close));
+    dialog.classList.toggle("overview", !selected);
+    dialog.replaceChildren(bar);
+    if (error) {
+      dialog.append(textNode("p", error));
+    }
+    if (selected) {
+      dialog.append(
+        card(selected, true),
+        button("All quests", () => open())
+      );
+    } else {
+      for (const id of villagers) {
+        dialog.append(card(id, false));
+      }
+      dialog.append(
+        textNode(
+          "small",
+          count === 3
+            ? "★ Meadow guide · Star earned"
+            : "Complete all three to earn a gold star beside your name."
+        )
+      );
+    }
+  };
+  function open(id?: Villager) {
+    if (
+      !(available && hero?.hp) ||
+      (!dialog?.open && document.querySelector("dialog[open]"))
+    ) {
+      return;
+    }
+    range = villagers.filter(canTalk).join();
+    selected = id && canTalk(id) ? id : undefined;
+    hint = false;
+    render();
+    if (!dialog?.open) {
+      dialog?.showModal();
+    }
+    dialog?.scrollTo(0, 0);
+  }
+  function refresh(error?: string) {
+    for (const npc of npcs) {
+      npc.update(book, bag);
+    }
+    if (dialog?.open) {
+      render(error);
+    }
+  }
+  const reset = () => {
+    close();
+    toggle.disabled = true;
+    available = false;
+    hero = undefined;
+    bag = {};
+    book = blankJournal();
+  };
+  signal.addEventListener("abort", reset, { once: true });
+  toggle.addEventListener("click", () => open(), { signal });
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (event.repeat || document.querySelector("dialog[open]")) {
+        return;
+      }
+      if (event.code === "KeyQ") {
+        open();
+      }
+      if (event.code === "KeyT" && hero) {
+        const { x } = hero;
+        const [nearest] = villagers
+          .filter(canTalk)
+          .sort(
+            (a, b) => Math.abs(guides[a].x - x) - Math.abs(guides[b].x - x)
+          );
+        if (nearest) {
+          open(nearest);
+        }
+      }
+    },
+    { signal }
+  );
+  return {
+    reset,
+    items(items: Inventory) {
+      bag = items;
+      refresh();
+    },
+    sync(update: JournalUpdate) {
+      available = true;
+      toggle.disabled = false;
+      const accepted =
+        selected &&
+        book[selected] === "available" &&
+        update.book[selected] === "active";
+      ({ book } = update);
+      if (accepted || update.earned) {
+        close();
+      }
+      if (update.earned && hero) {
+        flash(scene, "quest-complete", hero.x, hero.y - 51);
+      }
+      refresh(update.error);
+    },
+    draw(player: Hero, time: number, placed: Nameplate[]) {
+      hero = player;
+      if (dialog.open) {
+        const current = villagers.filter(canTalk).join();
+        if (!player.hp) {
+          close();
+        } else if (range !== current) {
+          range = current;
+          render();
+        }
+      }
+      for (const npc of npcs) {
+        npc.draw(time, placed);
+      }
+      for (const marker of markers) {
+        marker(book, time);
+      }
+    },
+  };
+}

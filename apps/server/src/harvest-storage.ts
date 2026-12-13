@@ -1,5 +1,5 @@
 import type { Inventory, Material } from "@rpg/protocol";
-import { INGREDIENTS, PRODUCTS } from "@rpg/protocol";
+import { INGREDIENTS, PRODUCTS, RELICS } from "@rpg/protocol";
 import type { ISql } from "postgres";
 import { z } from "zod";
 
@@ -38,7 +38,7 @@ export async function harvestStorage(sql: ISql, schema: string) {
   const harvests = sql(`${schema}.harvests`);
   const items = sql(`${schema}.inventory`);
   const stack = z.object({
-    item: z.enum([...INGREDIENTS, ...PRODUCTS]),
+    item: z.enum([...INGREDIENTS, ...PRODUCTS, ...RELICS]),
     quantity: z.int().positive(),
   });
   const result = z.object({ quantity: z.int().positive() });

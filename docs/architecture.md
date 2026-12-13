@@ -13,7 +13,7 @@
 
 Beide apps importeren @rpg/protocol. Turbo bouwt dat pakket vóór zijn afnemers. Start na een schemawijziging server en browsers opnieuw als een oude sessie nog actief is. Wijzig bij een incompatibele wijziging de roomversie en plan hoe oudere clients kunnen uitloggen of herladen.
 
-1. De browser opent met POST /guest een gastsessie en gebruikt joinOrCreate voor meadow_v10. De server wijst een sessie toe en voegt een publieke speler toe.
+1. De browser opent met POST /guest een gastsessie en gebruikt joinOrCreate voor meadow_v13. De server wijst een sessie toe en voegt een publieke speler toe.
 2. De client verstuurt move met -1, 0 of 1 bij verandering en herhaalt een actieve richting om de 100 ms.
 3. De server accepteert maximaal 30 berichten per seconde per client en WebSocket-berichten van maximaal 4096 bytes. Alleen geldige richtingen veranderen de invoer. Invoer verloopt na 400 ms.
 4. De simulatie draait op 30 Hz met deelstappen van maximaal 10 ms. De snelheid is 72 wereldpixels per seconde, met maximaal 100 ms beweging per stap. De server verwerkt jump alleen bij true en grondcontact. Hij berekent zwaartekracht, x, y, grondcontact en botsingen met het tegelraster en synchroniseert de spelers via MapSchema.
@@ -58,7 +58,7 @@ De limiet is 32 verbindingen per room. Alle rooms binnen één Node-proces delen
 
 ## Wereldgeneratie
 
-De server genereert bij de eerste start één kaart van 512 × 128 tegels van 16 × 16 pixels met WORLD_SEED (standaard maanweide-1). Dezelfde seed en generatorversie leveren dezelfde terrassen, schachten, gangen, ertsaders en decoratie. De opgeslagen kaart blijft leidend bij een gewijzigde seed. Spelers kunnen daarna langs elkaar lopen. Voor een overstap van v9 naar v10 moeten server en browser samen bijgewerkt worden. Herlaad oude tabbladen.
+De server genereert bij de eerste start één kaart van 512 × 128 tegels van 16 × 16 pixels met WORLD_SEED (standaard maanweide-1). Dezelfde seed en generatorversie leveren dezelfde terrassen, schachten, gangen, ertsaders en decoratie. De opgeslagen kaart blijft leidend bij een gewijzigde seed. Spelers kunnen daarna langs elkaar lopen. Voor een overstap van v12 naar v13 moeten server en browser samen bijgewerkt worden. Herlaad oude tabbladen.
 
 - De browser registreert eerst de ontvanger voor terrain en stuurt eenmalig ready met true. De server negeert andere waarden en herhalingen. Alleen de gesimuleerde spelerpositie bepaalt welke chunks een speler krijgt.
 - De server bewaart de volledige kaart en maakt een gedeelde cache per room. De 64 chunks bevatten elk 32 × 32 tegels. Rond de speler ligt een venster van maximaal 3 × 3 chunks. Bij de start zijn dat er zes. Na een grensovergang bevat keep alle actieve sleutels en added alleen de nieuwe chunks. De spelerslijst blijft voor de hele room zichtbaar.
@@ -88,4 +88,22 @@ De server genereert bij de eerste start één kaart van 512 × 128 tegels van 16
 
 De server simuleert slimes per kamer op de grasplateaus. De browser stuurt alleen attack of heal met waarde true. De server kiest het doel en controleert afstand, richting en grondcontact opnieuw bij de slag. Een waarschuwing van 550 ms geeft spelers tijd om te springen. HP, afkoeltijden, slimes en nog niet opgepakte buit bestaan alleen in de kamer.
 
-De dichtstbijzijnde speler bij de buit krijgt één kristal en 10 XP. Een uniek token in moonfall.rewards koppelt de XP en de inventariswijziging in één SQL-statement aan de actieve gast. Bij het laden telt de server de XP van die gast op. De effecten voor de slag, de treffer en het genezen zijn lokaal gegenereerde PixelFX-spritesheets. Draai pnpm skills:setup en daarna pnpm generate:assets om ze opnieuw te maken.
+De dichtstbijzijnde speler bij de buit krijgt één kristal en 10 XP of, bij een gekroonde slijm, een Moon core en 30 XP. Een uniek token in moonfall.rewards koppelt de XP en de inventariswijziging in één SQL-statement aan de actieve gast. Bij het laden telt de server de XP van die gast op. De effecten voor de slag, de treffer en het genezen zijn lokaal gegenereerde PixelFX-spritesheets. Draai pnpm skills:setup en daarna pnpm generate:assets om ze opnieuw te maken.
+
+## Uitrusting en voortgang
+
+De server accepteert via work ook equip (item en wear) en upgrade (stat). Dezelfde wachtrij als voor maken en verzamelen voorkomt gelijktijdige wijzigingen per speler. Per actie geldt 250 ms wachttijd. De server controleert bezit en berekent beschikbare punten uit de opgeslagen XP. Per niveau vanaf 2 is één punt beschikbaar tot niveau 10. De drempel voor niveau n is 5 × n × (n − 1) XP.
+
+De migratie voegt een optioneel JSONB-veld profile aan moonfall.guests toe. Bestaande gasten beginnen met lege uitrusting en behouden hun XP. De actieve schrijver slaat wapen, pantser, kracht en vitaliteit op voordat de kamer de wijziging deelt. De inventaris blijft privé. De server bepaalt de aanvalskracht bij het begin van de slag en controleert het doel bij de treffer. Het pantser geldt bij ontvangst van schade. De twee slagen van het Moon sword vormen samen één aanval.
+
+## Dorpsbewoners en opdrachten
+
+De client tekent de drie bewoners op vaste posities uit het protocol. De server verwerkt alleen de opdracht en actie, controleert afstand en ondergrond en telt de twee meetpunten vanuit de simulatie. De twee grotmissies lezen het eigen bezit van de speler, ook na uitrusten. Alleen de eigenaar ontvangt het dagboek bij de eerste synchronisatie, bij herstel en na een wijziging. Andere spelers zien XP en de ster via het veld laureate.
+
+De opstartmigratie voegt guests.journal (jsonb) toe. Bij null begint de speler met een leeg dagboek. Eén SQL-statement controleert schrijver, geldigheid en vorige dagboekinhoud, vervangt het dagboek en voegt bij inlevering één XP-beloning toe. De server publiceert de wijziging na bevestiging en wacht bij vertrek op lopende opslag.
+
+## Crystal Hollow
+
+De room opent de cellen in kolommen 240–271, rijen 120–125 in een kopie van de kaart voor botsingen en streaming. De opgeslagen wereld blijft intact. De speler gebruikt hollow met gate bij een ingang of open bij een vrijgespeelde kist. De server controleert positie, grondcontact, HP, wachttijd en lopende acties. Bouwen en nieuwe checkpoints zijn hier uitgeschakeld.
+
+Per room bepalen stage, foeHp, tell, aim en pulse de huidige tegenstander, waarschuwing en inslag. De server vergrendelt de doorgang en bepaalt op het moment van inslag wie nog binnen bereik is. Na 30 seconden zonder levende spelers begint de reeks opnieuw. Een enkele SQL-instructie kent per gast en uniek uitrustingsstuk de buit en XP toe. Alleen een nieuwe inventarisrij levert XP op. Deze voorwerpen zijn niet verhandelbaar of verbruikbaar. Bij toekomstige verwijdering van zulke items is een apart register voor geopende kisten nodig.

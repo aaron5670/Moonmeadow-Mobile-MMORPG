@@ -1,7 +1,7 @@
 import type { Direction } from "@rpg/protocol";
 
 export function controls(jump: () => void) {
-  const bag = document.querySelector<HTMLDialogElement>("#inventory");
+  const dialogs = Array.from(document.querySelectorAll("dialog"));
   const held = new Map<string, Direction>();
   const keys = new Map<string, Direction>([
     ["ArrowLeft", -1],
@@ -53,7 +53,7 @@ export function controls(jump: () => void) {
     .querySelector("#edit")
     ?.addEventListener("click", () => held.clear());
   return (): Direction => {
-    if (bag?.open) {
+    if (dialogs.some((dialog) => dialog.open)) {
       held.clear();
       return 0;
     }

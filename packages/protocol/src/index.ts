@@ -1,10 +1,14 @@
 import type { SchemaType } from "@colyseus/schema";
 import { schema, t } from "@colyseus/schema";
 import { z } from "zod";
+import type { RELICS } from "./hollow.ts";
+import type { INGREDIENTS } from "./progression.ts";
+import { GEAR, trainIntent } from "./progression.ts";
 
-import {GEAR,INGREDIENTS,trainIntent} from "./progression.ts";
+export * from "./hollow.ts";
 export * from "./progression.ts";
-export const ROOM = "meadow_v11";
+export * from "./quests.ts";
+export const ROOM = "meadow_v13";
 export const TILE = 16;
 export const COLUMNS = 512;
 export const ROWS = 128;
@@ -13,7 +17,6 @@ export const FLOOR = 24 * TILE;
 export const DAY_MS = 40 * 60 * 1000;
 export const ATTACK = "attack";
 export const HEAL = "heal";
-export const MAX_HP = 100;
 export const SLIME_HP = 3;
 export const SLIME_XP = 10;
 export const Slime = schema(
@@ -23,7 +26,7 @@ export const Slime = schema(
     hp: t.uint8(),
     warning: t.boolean(),
     drop: t.boolean(),
- elite:t.boolean(),
+    elite: t.boolean(),
   },
   "Slime"
 );
@@ -76,9 +79,13 @@ export const Player = schema(
     happy: t.boolean(),
     hp: t.uint8(),
     xp: t.uint32(),
+    laureate: t.boolean(),
     swing: t.int8(),
     healWait: t.uint8(),
- weapon:t.string(),armor:t.string(),strength:t.uint8(),vitality:t.uint8(),
+    weapon: t.string(),
+    armor: t.string(),
+    strength: t.uint8(),
+    vitality: t.uint8(),
   },
   "Player"
 );
@@ -92,11 +99,22 @@ export type Material = (typeof MATERIALS)[number];
 export const WORK = "work";
 export const WORKED = "worked";
 export const BUILDINGS = ["banner", "fire", "lantern"] as const;
-export const PRODUCTS = ["basket", "axe", ...BUILDINGS,...GEAR] as const;
+export const PRODUCTS = ["basket", "axe", ...BUILDINGS, ...GEAR] as const;
 export type Product = (typeof PRODUCTS)[number];
-export type Inventory = Partial<Record<(typeof INGREDIENTS)[number] | Product, number>>;
-export const recipes: Record<Product, Partial<Record<(typeof INGREDIENTS)[number], number>>> = {
-oak:{wood:1}, lunar:{core:1,crystal:1}, woven:{fiber:1}, scale:{core:1,stone:1},
+export type Inventory = Partial<
+  Record<
+    (typeof INGREDIENTS)[number] | Product | (typeof RELICS)[number],
+    number
+  >
+>;
+export const recipes: Record<
+  Product,
+  Partial<Record<(typeof INGREDIENTS)[number], number>>
+> = {
+  oak: { wood: 1 },
+  lunar: { core: 1, crystal: 1 },
+  woven: { fiber: 1 },
+  scale: { core: 1, stone: 1 },
   basket: { fiber: 2 },
   axe: { wood: 1, stone: 1 },
   banner: { fiber: 1 },
@@ -108,7 +126,7 @@ const buildingIntent = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("place"), item: z.enum(BUILDINGS) }),
   z.strictObject({ action: z.literal("pack") }),
 ]);
-export const workIntent=z.union([buildingIntent,trainIntent]);
+export const workIntent = z.union([buildingIntent, trainIntent]);
 export type Work = z.infer<typeof workIntent>;
 export function standingTile(player: { x: number; y: number }) {
   return Math.floor(player.y / TILE) * COLUMNS + Math.floor(player.x / TILE);
@@ -159,6 +177,11 @@ export const World = schema(
     tick: t.uint16(),
     habitats: t.map(Habitat),
     slimes: t.map(Slime),
+    stage: t.uint8(),
+    foeHp: t.uint8(),
+    tell: t.string(),
+    aim: t.number(),
+    pulse: t.uint16(),
   },
   "World"
 );

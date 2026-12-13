@@ -1,39 +1,72 @@
-import {z} from "zod";
+import { z } from "zod";
+import { RELICS } from "./hollow.ts";
 
-export const GEAR=["oak","lunar","woven","scale"] as const;
-export const INGREDIENTS=["wood","fiber","stone","crystal","core"] as const;
-export const profile=z.strictObject({
- weapon:z.enum(["","oak","lunar"]),
- armor:z.enum(["","woven","scale"]),
- strength:z.int().min(0).max(9),
- vitality:z.int().min(0).max(9)
+export const GEAR = ["oak", "lunar", "woven", "scale"] as const;
+export const INGREDIENTS = [
+  "wood",
+  "fiber",
+  "stone",
+  "crystal",
+  "core",
+] as const;
+export const profile = z.strictObject({
+  weapon: z.enum(["", "oak", "lunar", "thorn"]),
+  armor: z.enum(["", "woven", "scale", "shell"]),
+  strength: z.int().min(0).max(9),
+  vitality: z.int().min(0).max(9),
 });
-export type Profile=z.infer<typeof profile>;
-export const starter:Profile={weapon:"",armor:"",strength:0,vitality:0};
-export const trainIntent=z.discriminatedUnion("action",[
- z.strictObject({action:z.literal("equip"),item:z.enum(GEAR),wear:z.boolean()}),
- z.strictObject({action:z.literal("upgrade"),stat:z.enum(["strength","vitality"])})
+export type Profile = z.infer<typeof profile>;
+export const starter: Profile = {
+  weapon: "",
+  armor: "",
+  strength: 0,
+  vitality: 0,
+};
+export const trainIntent = z.discriminatedUnion("action", [
+  z.strictObject({
+    action: z.literal("equip"),
+    item: z.enum([...GEAR, ...RELICS]),
+    wear: z.boolean(),
+  }),
+  z.strictObject({
+    action: z.literal("upgrade"),
+    stat: z.enum(["strength", "vitality"]),
+  }),
 ]);
-export type Training=z.infer<typeof trainIntent>;
+export type Training = z.infer<typeof trainIntent>;
 
-export function threshold(level:number){
- return 5*level*(level-1);
+export function threshold(level: number) {
+  return 5 * level * (level - 1);
 }
-export function levelOf(xp:number){
- return Math.min(10,Math.floor((1+Math.sqrt(1+0.8*xp))/2));
+export function levelOf(xp: number) {
+  return Math.min(10, Math.floor((1 + Math.sqrt(1 + 0.8 * xp)) / 2));
 }
-export function points(hero:{xp:number;strength:number;vitality:number}){
- return levelOf(hero.xp)-1-hero.strength-hero.vitality;
+export function points(hero: {
+  xp: number;
+  strength: number;
+  vitality: number;
+}) {
+  return levelOf(hero.xp) - 1 - hero.strength - hero.vitality;
 }
-export function maxHealth(hero:{vitality:number}){
- return 100+15*hero.vitality;
+export function maxHealth(hero: { vitality: number }) {
+  return 100 + 15 * hero.vitality;
 }
-export function damage(hero:{weapon:string;strength:number}){
- const base=hero.weapon==="lunar"?5:hero.weapon==="oak"?2:1;
- return base+hero.strength;
+export function damage(hero: { weapon: string; strength: number }) {
+  if (hero.weapon === "thorn") {
+    return 8 + hero.strength;
+  }
+  const basic = hero.weapon === "oak" ? 2 : 1;
+  const base = hero.weapon === "lunar" ? 5 : basic;
+  return base + hero.strength;
 }
-export function defense(armor:string){
- return armor==="scale"?12:armor==="woven"?5:0;
+export function defense(armor: string) {
+  if (armor === "shell") {
+    return 16;
+  }
+  if (armor === "scale") {
+    return 12;
+  }
+  return armor === "woven" ? 5 : 0;
 }
-export const ELITE_HP=12;
-export const ELITE_XP=30;
+export const ELITE_HP = 12;
+export const ELITE_XP = 30;

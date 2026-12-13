@@ -6,8 +6,10 @@
       content="width=device-width, initial-scale=1, viewport-fit=cover"
       name="viewport"
     >
+    <link href="/src/gear.css" rel="stylesheet">
     <title>Moonmeadow · Mobile RPG</title>
     <link href="/src/style.css" rel="stylesheet">
+    <link href="/src/quests.css" rel="stylesheet">
   </head>
   <body>
     <main aria-label="Moonmeadow" id="game"></main>
@@ -25,6 +27,9 @@
     <button disabled id="attack" title="Attack (J)" type="button">
       Attack
     </button>
+    <button hidden id="explore" title="Interact (R)" type="button"></button>
+    <div hidden id="encounter" role="status"></div>
+    <div hidden id="treasure" role="status"></div>
     <div hidden id="fallen" role="status">Returning to Moonmeadow…</div>
     <nav aria-label="Movement">
       <button aria-label="Left" id="left" type="button">◀</button>
@@ -40,6 +45,16 @@
     <button aria-label="Backpack" id="bag" title="Backpack (I)" type="button">
       Backpack
     </button>
+    <button
+      aria-label="Journal"
+      disabled
+      id="journal"
+      title="Journal (Q)"
+      type="button"
+    >
+      <span>Journal</span>
+    </button>
+    <dialog aria-label="Quests" id="quests"></dialog>
     <dialog aria-labelledby="inventory-title" id="inventory">
       <div class="topline">
         <h1 id="inventory-title">Backpack</h1>
@@ -51,7 +66,7 @@
         <button aria-pressed="false" id="gear" type="button">Gear</button>
       </div>
       <ul></ul>
-      <section hidden id="equipment" aria-label="Equipment"></section>
+      <fieldset aria-label="Equipment" hidden id="equipment"></fieldset>
       <section aria-label="Recipes" hidden id="recipes"></section>
       <div id="work-message" role="status"></div>
       <button hidden id="pack" type="button">Pack up</button>

@@ -1,5 +1,5 @@
 import type { Appearance, Player } from "@rpg/protocol";
-import { FRAMES } from "@rpg/protocol";
+import { FRAMES, levelOf } from "@rpg/protocol";
 import Phaser from "phaser";
 import { flash } from "./combat";
 
@@ -12,7 +12,14 @@ export function rows(look: Appearance, target: number[] = []) {
   return target;
 }
 
+export interface Nameplate {
+  width: number;
+  x: number;
+  y: number;
+}
 export class Avatar {
+  private readonly sword: Phaser.GameObjects.Image;
+  private readonly vest: Phaser.GameObjects.Image;
   private readonly fox: Phaser.GameObjects.Image;
   private readonly heart: Phaser.GameObjects.Image;
   private readonly layers: Phaser.GameObjects.Image[];
@@ -23,10 +30,20 @@ export class Avatar {
   private hp = -1;
   private swing = 0;
   private released = 0;
-  private x = 0;
-  private y = 0;
-  private width = 0;
+  private readonly bounds: Nameplate = { x: 0, y: 0, width: 0 };
+  private readonly nameColor: string;
   constructor(scene: Phaser.Scene, local: boolean, pet: () => void) {
+    this.nameColor = local ? "#91ffdc" : "#fff1c8";
+    const depth = local ? 2.1 : 1.1;
+    this.sword = scene.add
+      .image(0, 0, "gear", 0)
+      .setDepth(depth)
+      .setVisible(false);
+    this.vest = scene.add
+      .image(0, 0, "gear", 2)
+      .setDepth(depth)
+      .setScale(0.55)
+      .setVisible(false);
     this.fox = scene.add
       .image(0, 0, "life", 0)
       .setOrigin(0.5, 1)
@@ -55,7 +72,7 @@ export class Avatar {
         fontFamily: "monospace",
         fontSize: "12px",
         fontStyle: "bold",
-        color: local ? "#91ffdc" : "#fff1c8",
+        color: this.nameColor,
         backgroundColor: "#19172dee",
         padding: { x: 5, y: 2 },
       })
@@ -85,10 +102,35 @@ export class Avatar {
       return -2 * this.swing;
     }
     if (this.released > 0) {
-      flash(scene, "sword-slash", player.x, player.y, this.swing < 0);
+      const armed = player.weapon === "lunar" ? "double-slash" : "sword-slash";
+      const slash = player.weapon === "thorn" ? "thrust" : armed;
+      const key = player.weapon ? slash : "hit-spark";
+      flash(
+        scene,
+        key,
+        player.x + (player.weapon ? 0 : 10 * this.swing),
+        player.y,
+        this.swing < 0
+      );
       this.released = 0;
     }
     return 3 * this.swing;
+  }
+  private equipment(player: InstanceType<typeof Player>, lean: number) {
+    const left = player.swing ? player.swing < 0 : player.left;
+    const dir = left ? -1 : 1;
+    const armor = player.armor === "scale" ? 3 : 2;
+    const sword = player.weapon === "lunar" ? 1 : 0;
+    this.vest
+      .setVisible(Boolean(player.armor && player.hp))
+      .setFrame(player.armor === "shell" ? 5 : armor)
+      .setPosition(player.x + lean, player.y - 6);
+    this.sword
+      .setVisible(Boolean(player.weapon && player.hp))
+      .setFrame(player.weapon === "thorn" ? 6 : sword)
+      .setFlipX(left)
+      .setPosition(player.x + lean + dir * 9, player.y - 9)
+      .setAngle(dir * (lean ? 35 : -12));
   }
   private companion(player: InstanceType<typeof Player>) {
     const rest = player.foxRest && !player.happy;
@@ -105,7 +147,7 @@ export class Avatar {
   sync(
     player: InstanceType<typeof Player>,
     camera: Phaser.Cameras.Scene2D.Camera,
-    placed: Avatar[]
+    placed: Nameplate[]
   ) {
     this.companion(player);
     const inView =
@@ -119,6 +161,8 @@ export class Avatar {
         image.setVisible(inView);
       }
       if (!inView) {
+        this.sword.setVisible(false);
+        this.vest.setVisible(false);
         this.label.setVisible(false);
       }
     }
@@ -126,6 +170,7 @@ export class Avatar {
       return;
     }
     const lean = this.fight(player);
+    this.equipment(player, lean);
     const height = lean ? 0.9 : 1;
     rows(player, this.offsets);
     let index = 0;
@@ -142,36 +187,45 @@ export class Avatar {
         .setAlpha(player.hp ? 1 : 0.5);
       index += 1;
     }
-    if (this.label.text !== player.name) {
-      this.label.setText(player.name);
-    }
+    this.nameplate(player);
     this.place(player.x, player.y, camera.zoom, placed);
   }
-  private place(x: number, y: number, zoom: number, placed: Avatar[]) {
-    this.x = x;
-    this.width = this.label.width / zoom;
-    this.y = y - 22;
+  private nameplate(player: InstanceType<typeof Player>) {
+    const label = `${player.laureate ? "★ " : ""}${player.name} · L${levelOf(player.xp)}`;
+    if (this.label.text !== label) {
+      this.label
+        .setText(label)
+        .setColor(player.laureate ? "#ffdb79" : this.nameColor);
+    }
+  }
+  private place(x: number, y: number, zoom: number, placed: Nameplate[]) {
+    const { bounds } = this;
+    bounds.x = x;
+    bounds.width = this.label.width / zoom;
+    bounds.y = y - 22;
     const height = 21 / zoom;
-    for (let lane = 0; lane < 4; lane += 1) {
+    for (let lane = 0; lane < 6; lane += 1) {
       if (
         !placed.some(
           (other) =>
-            Math.abs(other.x - x) < (other.width + this.width) / 2 + 2 &&
-            Math.abs(other.y - this.y) < height - 0.1
+            Math.abs(other.x - x) < (other.width + bounds.width) / 2 + 2 &&
+            Math.abs(other.y - bounds.y) < height - 0.1
         )
       ) {
         this.label
           .setVisible(true)
           .setScale(1 / zoom)
-          .setPosition(x, this.y);
-        placed.push(this);
+          .setPosition(x, bounds.y);
+        placed.push(bounds);
         return;
       }
-      this.y -= height;
+      bounds.y -= height;
     }
     this.label.setVisible(false);
   }
   destroy() {
+    this.sword.destroy();
+    this.vest.destroy();
     this.fox.destroy();
     this.heart.destroy();
     for (const image of this.layers) {

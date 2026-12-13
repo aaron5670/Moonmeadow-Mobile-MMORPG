@@ -2,19 +2,28 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { Client } from "@colyseus/sdk";
-import type { Inventory, WindowUpdate, WorldState } from "@rpg/protocol";
+import type {
+  Inventory,
+  JournalUpdate,
+  WindowUpdate,
+  WorldState,
+} from "@rpg/protocol";
 import {
   ATTACK,
   COLUMNS,
+  DEPTH,
   DRESS,
   DRESSED,
   FLOOR,
   GATHER,
   HEAL,
+  HOLLOW,
   INVENTORY,
+  JOURNAL,
   JUMP,
   MOVE,
   PET,
+  QUEST,
   READY,
   ROOM,
   STREAM,
@@ -137,6 +146,30 @@ test("two clients see only server-authoritative movement and departure", {
     () => observer.state.buildings.size === 0 && workReplies.length === 4
   );
   assert.equal(bags[Number(builder === second)]?.banner, 1);
+  builder.send(WORK, { action: "equip", item: "lunar", wear: true });
+  builder.send(WORK, { action: "upgrade", stat: "strength", points: 50 });
+  await until(() => workReplies.length === 6);
+  assert.ok(workReplies[4]);
+  assert.ok(workReplies[5]);
+  const seen = () => observer.state.players.get(builder.sessionId);
+  assert.equal(seen()?.weapon, "");
+  assert.equal(seen()?.strength, 0);
+  // The rejected equip also starts the 250 ms action cooldown.
+  await delay(275);
+  const plant = node + 1;
+  builder.send(GATHER, { node: plant, drop: null });
+  await until(() => Boolean(observer.state.harvested.get(String(plant))));
+  builder.send(GATHER, {
+    node: plant,
+    drop: observer.state.harvested.get(String(plant)),
+  });
+  await until(() => total() === 1);
+  builder.send(WORK, { action: "craft", item: "woven" });
+  await until(() => workReplies.length === 7);
+  assert.equal(workReplies[6], "");
+  builder.send(WORK, { action: "equip", item: "woven", wear: true });
+  await until(() => seen()?.armor === "woven");
+  assert.equal(bags[Number(observer === second)]?.woven, undefined);
   const replies: string[] = [];
   first.onMessage<string>(DRESSED, (message) => replies.push(message));
   const look = {
@@ -187,6 +220,13 @@ test("two clients see only server-authoritative movement and departure", {
     }
   }
   const regions = new Regions(generate(worldSeed));
+  const entries: JournalUpdate[] = [];
+  const observedBook: JournalUpdate[] = [];
+  first.onMessage<JournalUpdate>(JOURNAL, (update) => entries.push(update));
+  second.onMessage<JournalUpdate>(JOURNAL, (update) =>
+    observedBook.push(update)
+  );
+  late.onMessage(JOURNAL, () => undefined);
   const updates: WindowUpdate[][] = [];
   for (const client of [first, second, late]) {
     const messages: WindowUpdate[] = [];
@@ -219,6 +259,15 @@ test("two clients see only server-authoritative movement and departure", {
   await until(() => replies.length === 2);
   assert.ok(replies[1]);
   assert.equal(observed()?.name, "Luna");
+  first.send(QUEST, { id: "mira", action: "claim", xp: 999 });
+  await until(() => entries.length === 2);
+  assert.ok(entries[1]?.error);
+  await delay(240);
+  first.send(QUEST, { id: "mira", action: "accept" });
+  await until(() => entries[2]?.book.mira === "active");
+  assert.equal(observedBook.length, 1);
+  assert.equal(observedBook[0]?.book.mira, "available");
+  assert.equal(observed()?.xp, 0);
   first.send(MOVE, 1);
   await until(() => position() > start);
   await until(() => (observed()?.frame ?? 0) >= 6);
@@ -244,6 +293,25 @@ test("two clients see only server-authoritative movement and departure", {
   const resting = fox();
   assert.ok(resting);
   assert.ok(Math.abs(resting.foxX - position() - 22) < 1);
+  second.send(HOLLOW, { action: "open", item: "thorn" });
+  second.send(HOLLOW, "open");
+  second.send(HOLLOW, "gate");
+  const guest = () => first.state.players.get(second.sessionId);
+  await until(() => guest()?.y === DEPTH);
+  assert.equal(guest()?.xp, 0);
+  assert.equal(bags[1]?.thorn, undefined);
+  for (let i = 0; i < 5; i += 1) {
+    second.send(MOVE, 1);
+    // biome-ignore lint/performance/noAwaitInLoops: refresh movement until the first barrier.
+    await delay(260);
+  }
+  second.send(MOVE, 0);
+  await until(() => guest()?.x === 3948);
+  second.send(HOLLOW, "open");
+  second.send(ATTACK, true);
+  await until(() => first.state.foeHp === 2 && second.state.foeHp === 2);
+  assert.equal(bags[1]?.shell, undefined);
+  assert.equal(first.state.stage, 0);
   await first.leave();
   await until(() => second.state.players.size === 1);
   assert.equal(second.state.players.has(first.sessionId), false);

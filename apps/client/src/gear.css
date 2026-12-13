@@ -1,0 +1,88 @@
+#equipment[hidden] {
+  display: none;
+}
+#equipment {
+  clear: both;
+  display: block;
+  min-width: 0;
+  padding: 12px 0 0;
+  margin: 0;
+  font-size: 14px;
+  border: 0;
+}
+#equipment strong {
+  color: #ffe09f;
+}
+#equipment progress {
+  display: block;
+  width: 100%;
+  height: 7px;
+  margin: 6px 0;
+}
+#equipment button {
+  width: auto;
+  min-width: fit-content;
+  min-height: 44px;
+  padding: 0 8px;
+  font-size: 13px;
+  color: #172f39;
+  background: #92dec4;
+  border: none;
+}
+#equipment button:disabled {
+  color: #c0bbda;
+  background: #393351;
+}
+#equipment .upgrades {
+  display: flex;
+  gap: 6px;
+  margin-block: 8px;
+}
+#equipment .upgrades button {
+  flex: 1;
+}
+#equipment small:not([hidden]) {
+  display: block;
+  font-size: 12px;
+  line-height: 1.35;
+  color: #d5c9eb;
+}
+#equipment .slots {
+  padding: 8px;
+  margin: 8px 0;
+  line-height: 1.45;
+  color: #92dec4;
+  white-space: pre-line;
+  background: #171630;
+  border-radius: 6px;
+}
+.gear-row:not([hidden]) {
+  display: grid;
+  grid-template-columns: 32px 1fr auto;
+  gap: 6px;
+  align-items: center;
+  padding: 7px 0;
+  border-top: 1px solid #564971;
+}
+.gear-icon {
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;
+  background: url("/assets/gear.png") no-repeat;
+  background-size: 224px 32px;
+}
+#equipment .gear-row.worn strong {
+  color: #92dec4;
+}
+#equipment .gear-row.worn button {
+  color: #fff1ce;
+  background: #393351;
+}
+@media (orientation: landscape) and (min-width: 650px) {
+  #equipment:not([hidden]) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 18px;
+    align-items: start;
+  }
+}

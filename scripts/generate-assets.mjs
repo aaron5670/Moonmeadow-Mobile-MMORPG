@@ -11,6 +11,8 @@ for (const source of [
   "life",
   "slime",
   "gear",
+  "hollow",
+  "villagers",
 ]) {
   execFileSync(
     process.execPath,
@@ -28,7 +30,16 @@ mkdirSync("apps/client/public/assets", { recursive: true });
 for (const name of [
   "scout",
   "guest",
+  "mira",
+  "bram",
+  "elara",
   "crown",
+  "wing",
+  "beetle",
+  "bloom",
+  "spire",
+  "opened",
+  "chest",
   "adventurers",
   "terrain",
   "materials",
@@ -47,6 +58,19 @@ for (const name of [
 const fx = ".tools/pixelfx";
 for (const [id, palette] of /** @type {const} */ ([
   [
+    "ui/quest-complete",
+    [
+      "#17132f",
+      "#493056",
+      "#91424b",
+      "#db723f",
+      "#ffae47",
+      "#ffda75",
+      "#fff6c1",
+      "#ffffff",
+    ],
+  ],
+  [
     "melee/sword-slash",
     [
       "#282055",
@@ -58,7 +82,43 @@ for (const [id, palette] of /** @type {const} */ ([
       "#ffffff",
     ],
   ],
-  ["melee/double-slash",["#272149","#5439a7","#7662eb","#9981ff","#64e7fa","#ccffff","#ffffff"]],
+  [
+    "melee/double-slash",
+    [
+      "#272149",
+      "#5439a7",
+      "#7662eb",
+      "#9981ff",
+      "#64e7fa",
+      "#ccffff",
+      "#ffffff",
+    ],
+  ],
+  [
+    "arcane/mana-burst",
+    [
+      "#240f36",
+      "#6e234e",
+      "#bd385e",
+      "#f05b61",
+      "#ff9871",
+      "#ffd884",
+      "#fff6ca",
+      "#ffffff",
+    ],
+  ],
+  [
+    "melee/thrust",
+    [
+      "#42153b",
+      "#822543",
+      "#c73758",
+      "#fa6c62",
+      "#ffa655",
+      "#ffe09d",
+      "#ffffff",
+    ],
+  ],
   [
     "holy/heal",
     [

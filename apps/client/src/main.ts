@@ -2,6 +2,7 @@ import { Client } from "@colyseus/sdk";
 import type {
   Direction,
   Inventory,
+  JournalUpdate,
   WindowUpdate,
   WorldState,
 } from "@rpg/protocol";
@@ -9,13 +10,17 @@ import {
   DRESS,
   DRESSED,
   GATHER,
+  HOLLOW,
   INVENTORY,
+  inside,
+  JOURNAL,
   JUMP,
   LAMP,
   lampOn,
   MOVE,
   nearLamp,
   PET,
+  QUEST,
   READY,
   REPLACED,
   ROOM,
@@ -24,18 +29,23 @@ import {
   STREAM,
   standingTile,
   TILE,
+  TREASURE,
+  villagers,
   WORK,
   WORKED,
   WORLD_WIDTH,
   World,
 } from "@rpg/protocol";
 import Phaser from "phaser";
+import type { Nameplate } from "./avatar";
 import { Avatar } from "./avatar";
 import { combatHud, loadCombat } from "./combat";
 import { controls } from "./controls";
+import { hollowView } from "./hollow";
 import { inventoryHud } from "./inventory";
 import { Landscape } from "./landscape";
 import { livingWorld } from "./life";
+import { questHud } from "./quests";
 import { scenery } from "./scenery";
 import { showIcon, wardrobe } from "./wardrobe";
 
@@ -68,7 +78,7 @@ async function join() {
 
 class MeadowScene extends Phaser.Scene {
   private readonly avatars = new Map<string, Avatar>();
-  private readonly placed: Avatar[] = [];
+  private readonly placed: Nameplate[] = [];
   private room: undefined | Awaited<ReturnType<typeof join>>;
   private readonly axis = controls(() => this.room?.send(JUMP, true));
   private readonly lifetime = new AbortController();
@@ -95,9 +105,14 @@ class MeadowScene extends Phaser.Scene {
   private life?: ReturnType<typeof livingWorld>;
   private background?: ReturnType<typeof scenery>;
   private terrain?: Landscape;
+  private quests?: ReturnType<typeof questHud>;
+  private hollow?: ReturnType<typeof hollowView>;
   private focus: number | undefined;
   preload() {
     loadCombat(this);
+    for (const id of villagers) {
+      this.load.image(id, `/assets/${id}.png`);
+    }
     this.load.spritesheet("life", "/assets/life.png", {
       frameWidth: 24,
       frameHeight: 16,
@@ -124,7 +139,17 @@ class MeadowScene extends Phaser.Scene {
       (action) => this.room?.send(action, true),
       this.lifetime.signal
     );
+    this.quests = questHud(
+      this,
+      (intent) => this.room?.send(QUEST, intent),
+      this.lifetime.signal
+    );
     this.life = livingWorld(this);
+    this.hollow = hollowView(
+      this,
+      (action) => this.room?.send(HOLLOW, action),
+      this.lifetime.signal
+    );
     this.terrain = new Landscape(this, this.life.add);
     window.addEventListener(
       "keydown",
@@ -199,13 +224,21 @@ class MeadowScene extends Phaser.Scene {
       }
     );
     room.onMessage<string>(DRESSED, reply);
-    room.onMessage<Inventory>(INVENTORY, (items) =>
-      this.inventory.items(items)
+    room.onMessage<JournalUpdate>(JOURNAL, (update) =>
+      this.quests?.sync(update)
     );
+    room.onMessage<Inventory>(INVENTORY, (items) => {
+      this.inventory.items(items);
+      this.hollow?.items(items);
+      this.quests?.items(items);
+    });
+    room.onMessage<unknown>(TREASURE, (item) => this.hollow?.prize(item));
     room.onMessage<string>(WORKED, (message) => this.inventory.reply(message));
     room.onStateChange((world) => {
       const self = world.players.get(room.sessionId);
-      if(self)this.inventory.sync(self);
+      if (self) {
+        this.inventory.sync(self);
+      }
       this.inventory.location(
         self?.grounded
           ? world.buildings.get(String(standingTile(self)))
@@ -232,6 +265,8 @@ class MeadowScene extends Phaser.Scene {
     room.onStateChange.once(resume);
     room.onDrop(() => {
       this.room = undefined;
+      this.hollow?.reset();
+      this.quests?.reset();
       this.combat?.reset();
       this.inventory.target(undefined);
       this.inventory.reply("No connection.");
@@ -245,6 +280,8 @@ class MeadowScene extends Phaser.Scene {
     });
     room.onLeave((code) => {
       this.room = undefined;
+      this.hollow?.reset();
+      this.quests?.reset();
       this.combat?.reset();
       this.inventory.target(undefined);
       this.inventory.reply("No connection.");
@@ -289,7 +326,16 @@ class MeadowScene extends Phaser.Scene {
     }
     const height = camera.height / zoom;
     const target = player.y - height * 0.115;
-    this.focus ??= target;
+    const underground = inside(player);
+    if (this.focus === undefined || Math.abs(this.focus - target) > 400) {
+      this.focus = target;
+      camera.setBounds(
+        0,
+        0,
+        WORLD_WIDTH,
+        ROWS * TILE + (underground ? 180 : 0)
+      );
+    }
     if (player.grounded || Math.abs(this.focus - target) > height * 0.21) {
       this.focus += (target - this.focus) * 0.22;
     }
@@ -363,6 +409,8 @@ class MeadowScene extends Phaser.Scene {
       this.lighting(room.state, nearLamp(self));
       this.follow(self, room.state, time);
       this.combat?.draw(room.state, self, time);
+      this.hollow?.draw(room.state, self, time);
+      this.quests?.draw(self, time, this.placed);
       this.avatar(room.sessionId, true).sync(self, camera, this.placed);
     }
     players.forEach((player, id) => {

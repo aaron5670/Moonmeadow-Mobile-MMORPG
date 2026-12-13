@@ -1,31 +1,40 @@
 import type { AuthContext, Client } from "@colyseus/core";
 import { Room, ServerError } from "@colyseus/core";
-import type { Direction, Inventory, WorldState } from "@rpg/protocol";
+import type { Direction, Inventory, Work, WorldState } from "@rpg/protocol";
 import {
   ATTACK,
+  blankJournal,
   COLUMNS,
+  chestAt,
   DRESS,
   DRESSED,
   direction,
+  ELITE_XP,
   GATHER,
   gatheringIntent,
   HEAL,
+  HOLLOW,
   INVENTORY,
+  inside,
+  JOURNAL,
   JUMP,
   LAMP,
   lampOn,
-  maxHealth,starter,ELITE_XP,type Work,
   MOVE,
+  maxHealth,
   nearLamp,
   PET,
   Player,
+  QUEST,
   READY,
   REPLACED,
   SAVING,
   SLIME_XP,
   STREAM,
   standingTile,
+  starter,
   TILE,
+  TREASURE,
   WORK,
   WORKED,
   World,
@@ -35,11 +44,13 @@ import { animate, changeLook, defaults } from "./character.ts";
 import { Regions } from "./chunks.ts";
 import { combat, fighter, hurt } from "./combat.ts";
 import { gathering } from "./gathering.ts";
+import { barrier, carve, travel } from "./hollow.ts";
 import { dayTick, followFox, habitats } from "./life.ts";
 import type { Body } from "./physics.ts";
 import { advance, jump } from "./physics.ts";
+import { train } from "./progression.ts";
+import { adventures } from "./quests.ts";
 import type { Runtime } from "./runtime.ts";
-import {train} from "./progression.ts";
 import { checkpoint, safe } from "./saves.ts";
 import type { Store } from "./storage.ts";
 import { Subscription } from "./subscription.ts";
@@ -58,9 +69,11 @@ interface Actor extends Body {
   inventory: Inventory;
   inventoryTask: Promise<void> | undefined;
   nextEdit: number;
+  nextGate: number;
   nextGather: number;
   nextPickup: number;
-  nextWork: Record<Work["action"],number>;
+  nextWork: Record<Work["action"], number>;
+  quests: ReturnType<typeof adventures>;
   retire: () => Promise<void>;
   save: ReturnType<typeof checkpoint> | undefined;
   slot: number;
@@ -72,7 +85,16 @@ const STEP_MS = 1000 / 30;
 const INPUT_TTL_MS = 400;
 
 export class Meadow extends Room<{ state: WorldState }> {
-  override state = new World({ lights: 3, revision: 0, tick: 0 });
+  override state = new World({
+    lights: 3,
+    revision: 0,
+    tick: 0,
+    stage: 0,
+    foeHp: 0,
+    tell: "",
+    aim: 0,
+    pulse: 0,
+  });
   override maxClients = 32;
   override maxMessagesPerSecond = 30;
   override patchRate = STEP_MS;
@@ -90,7 +112,7 @@ export class Meadow extends Room<{ state: WorldState }> {
   constructor(game?: Runtime) {
     super();
     this.game = game;
-    this.level = game?.store.level ?? generate(worldSeed);
+    this.level = carve(game?.store.level ?? generate(worldSeed));
     this.workshop = game?.workshop ?? workshop(this.level);
     this.harvest = game?.gathering ?? gathering(this.level.props);
     this.regions = new Regions(this.level);
@@ -99,6 +121,13 @@ export class Meadow extends Room<{ state: WorldState }> {
   }
   override onCreate() {
     habitats(this.state, this.terrain);
+    this.onMessage(QUEST, (client, raw: unknown) => {
+      const body = this.bodies.get(client.sessionId);
+      if (body?.connected) {
+        body.quests.act(raw, body.inventory, this.clock.elapsedTime);
+      }
+    });
+    this.onMessage(HOLLOW, (client, raw: unknown) => this.explore(client, raw));
     for (const action of [ATTACK, HEAL] as const) {
       this.onMessage(action, (client, raw: unknown) => {
         const body = this.bodies.get(client.sessionId);
@@ -129,6 +158,7 @@ export class Meadow extends Room<{ state: WorldState }> {
       const body = this.bodies.get(client.sessionId);
       if (body && raw === true && !body.subscription) {
         body.subscription = new Subscription();
+        body.quests.sync();
         client.send(INVENTORY, body.inventory);
       }
     });
@@ -184,10 +214,12 @@ export class Meadow extends Room<{ state: WorldState }> {
         dt,
         this.terrain
       );
+      barrier(body.player, this.state);
+      body.quests.survey(this.clock.elapsedTime);
       animate(body, previousX, this.clock.elapsedTime);
       followFox(body.player, this.terrain, dt, previousX);
       body.player.happy = this.clock.elapsedTime < body.happyUntil;
-      if (body.save && body.player.grounded) {
+      if (body.save && body.player.grounded && !inside(body.player)) {
         body.save.latest.x = body.player.x;
         body.save.latest.y = body.player.y;
       }
@@ -196,12 +228,19 @@ export class Meadow extends Room<{ state: WorldState }> {
         body.client.send(STREAM, patch);
       }
     }
+    this.combat.dungeon.step(this.clock.elapsedTime, this.dungeonDamage);
     this.combat.step(this.clock.elapsedTime, dt, this.damage, this.collect);
   }
-  private readonly damage = (player: Body["player"],elite:boolean) => {
+  private readonly dungeonDamage = (player: Body["player"], power: number) =>
+    this.damage(player, false, power);
+  private readonly damage = (
+    player: Body["player"],
+    elite: boolean,
+    power?: number
+  ) => {
     for (const body of this.bodies.values()) {
       if (body.player === player) {
-        hurt(player, body.timers, this.clock.elapsedTime,elite);
+        hurt(player, body.timers, this.clock.elapsedTime, elite, power);
         if (!player.hp) {
           body.vy = 0;
           body.axis = 0;
@@ -210,7 +249,59 @@ export class Meadow extends Room<{ state: WorldState }> {
       }
     }
   };
-  private readonly collect = async (player: Body["player"], token: string,elite:boolean) => {
+  private explore(client: Client, raw: unknown) {
+    const body = this.bodies.get(client.sessionId);
+    if (
+      !body?.connected ||
+      body.inventoryTask ||
+      this.clock.elapsedTime < body.nextGate
+    ) {
+      return;
+    }
+    const hero = body.player;
+    if (!(hero.hp && hero.grounded) || hero.swing) {
+      return;
+    }
+    if (raw === "gate") {
+      body.nextGate = this.clock.elapsedTime + 500;
+      travel(body);
+      return;
+    }
+    if (raw !== "open" || !inside(hero)) {
+      return;
+    }
+    const chest = chestAt(hero.x, this.state.stage);
+    if (!chest || body.inventory[chest.item]) {
+      return;
+    }
+    body.nextGate = this.clock.elapsedTime + 500;
+    const owner = body.account;
+    const grant =
+      this.game && owner
+        ? this.game.store.treasure(owner.id, owner.writer, chest)
+        : Promise.resolve(true);
+    body.inventoryTask = grant
+      .then((ok) => {
+        if (!ok) {
+          return;
+        }
+        body.inventory[chest.item] = 1;
+        hero.xp += chest.xp;
+        if (body.connected) {
+          client.send(INVENTORY, body.inventory);
+          client.send(TREASURE, chest.item);
+        }
+      })
+      .catch(() => Meadow.warn(body, true))
+      .finally(() => {
+        body.inventoryTask = undefined;
+      });
+  }
+  private readonly collect = async (
+    player: Body["player"],
+    token: string,
+    elite: boolean
+  ) => {
     const body = Array.from(this.bodies.values()).find(
       (actor) => actor.player === player
     );
@@ -219,18 +310,23 @@ export class Meadow extends Room<{ state: WorldState }> {
     }
     let collected = false;
     const { account } = body;
-    const item=elite?"core":"crystal";
+    const item = elite ? "core" : "crystal";
     const reward = async () => {
       const count =
         this.game && account
-          ? await this.game.store.reward(account.id, account.writer, token,elite)
+          ? await this.game.store.reward(
+              account.id,
+              account.writer,
+              token,
+              elite
+            )
           : (body.inventory[item] ?? 0) + 1;
       if (!count) {
         return;
       }
       collected = true;
       body.inventory[item] = count;
-      player.xp += elite?ELITE_XP:SLIME_XP;
+      player.xp += elite ? ELITE_XP : SLIME_XP;
       if (body.connected) {
         body.client.send(INVENTORY, body.inventory);
       }
@@ -248,13 +344,29 @@ export class Meadow extends Room<{ state: WorldState }> {
       body.client.send(SAVING, error);
     }
   }
-  private applyWork(body:Actor,work:Work,account:{id:string;writer:string}){
- if(work.action==="equip"||work.action==="upgrade"){
- return train(body.player,body.inventory,work,async next=>this.game?this.game.store.saveProfile(account.id,account.writer,next):true);
- }
- return this.workshop.apply(work,standingTile(body.player),body.inventory,account);
- }
- private async work(client: Client, raw: unknown) {
+  private applyWork(
+    body: Actor,
+    work: Work,
+    account: { id: string; writer: string }
+  ) {
+    if (work.action === "equip" || work.action === "upgrade") {
+      return train(body.player, body.inventory, work, async (next) =>
+        this.game
+          ? this.game.store.saveProfile(account.id, account.writer, next)
+          : true
+      );
+    }
+    if (inside(body.player) && work.action === "place") {
+      return Promise.resolve("Build outside Crystal Hollow.");
+    }
+    return this.workshop.apply(
+      work,
+      standingTile(body.player),
+      body.inventory,
+      account
+    );
+  }
+  private async work(client: Client, raw: unknown) {
     const body = this.bodies.get(client.sessionId);
     if (!body?.connected) {
       return;
@@ -277,7 +389,7 @@ export class Meadow extends Room<{ state: WorldState }> {
       id: client.sessionId,
       writer: client.sessionId,
     };
-    body.inventoryTask = this.applyWork(body,intent.data,account)
+    body.inventoryTask = this.applyWork(body, intent.data, account)
       .then((result) => {
         if (typeof result === "string") {
           if (body.connected) {
@@ -456,8 +568,10 @@ export class Meadow extends Room<{ state: WorldState }> {
       foxY: position.y,
       foxRest: false,
       happy: false,
-      ...(account?.profile??starter),hp:maxHealth(account?.profile??starter),
+      ...(account?.profile ?? starter),
+      hp: maxHealth(account?.profile ?? starter),
       xp: account?.xp ?? 0,
+      laureate: false,
       swing: 0,
       healWait: 0,
       grounded: true,
@@ -467,10 +581,30 @@ export class Meadow extends Room<{ state: WorldState }> {
       client,
       slot,
       account,
+      quests: adventures(
+        player,
+        account?.journal ?? blankJournal(),
+        async (before, next, xp) =>
+          this.game && account
+            ? await this.game.store.saveJournal(
+                account.id,
+                account.writer,
+                before,
+                next,
+                xp
+              )
+            : !this.game,
+        (update) => {
+          if (body.connected) {
+            body.client.send(JOURNAL, update);
+          }
+        }
+      ),
       inventory: account?.inventory ?? {},
+      nextGate: 0,
       nextGather: 0,
       nextPickup: 0,
-      nextWork: { equip:0,upgrade:0,craft: 0, place: 0, pack: 0 },
+      nextWork: { equip: 0, upgrade: 0, craft: 0, place: 0, pack: 0 },
       inventoryTask: undefined,
       connected: true,
       editing: false,
@@ -491,6 +625,7 @@ export class Meadow extends Room<{ state: WorldState }> {
         }
         body.connected = false;
         await body.inventoryTask;
+        await body.quests.flush();
         await body.save?.flush();
       },
     };
@@ -535,6 +670,7 @@ export class Meadow extends Room<{ state: WorldState }> {
     this.state.players.set(client.sessionId, body.player);
     body.connected = true;
     body.subscription = new Subscription();
+    body.quests.sync();
     client.send(INVENTORY, body.inventory);
   }
   override async onLeave(client: Client) {

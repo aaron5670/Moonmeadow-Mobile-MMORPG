@@ -1,6 +1,16 @@
 import { randomUUID } from "node:crypto";
-import type { Appearance,Profile } from "@rpg/protocol";
-import { appearance, profile,starter,ELITE_XP, COLUMNS, ROWS, SLIME_XP } from "@rpg/protocol";
+import type { Appearance, Chest, Journal, Profile } from "@rpg/protocol";
+import {
+  appearance,
+  blankJournal,
+  COLUMNS,
+  ELITE_XP,
+  journal,
+  profile,
+  ROWS,
+  SLIME_XP,
+  starter,
+} from "@rpg/protocol";
 import type { ISql, Sql, TransactionSql } from "postgres";
 import { z } from "zod";
 import { defaults } from "./character.ts";
@@ -26,7 +36,8 @@ const record = z.object({
   id: z.uuid(),
   serial: z.int().positive(),
   look: appearance.nullable(),
- profile:profile.nullable(),
+  profile: profile.nullable(),
+  journal: journal.nullable(),
   x: z.number().nullable(),
   y: z.number().nullable(),
 });
@@ -53,6 +64,7 @@ export async function initialize(sql: ISql, schema = "moonfall") {
  look jsonb, name_key text unique, x double precision, y double precision,
  updated_at timestamptz not null default now())`;
   await sql`alter table ${guests} add column if not exists profile jsonb`;
+  await sql`alter table ${guests} add column if not exists journal jsonb`;
   await initializeHarvest(sql, schema);
   await sql`create table if not exists ${sql(`${schema}.rewards`)} (
     token uuid primary key, guest_id uuid not null references ${guests}(id), xp integer not null check(xp>0))`;
@@ -81,18 +93,47 @@ export async function storage(sql: Sql | TransactionSql, schema = "moonfall") {
     workshop: await workshopStorage(sql, schema),
     gathering,
     activeHarvests: await gathering.activeHarvests(Date.now()),
-    async saveProfile(id:string,writer:string,next:Profile){
- const rows=await sql`update ${guests} set profile=${sql.json({...next})} where id=${id} and writer=${writer} and expires_at>clock_timestamp() returning id`;
- return rows.length===1;
- },
- async reward(id: string, writer: string, token: string, elite=false) {
+    async saveJournal(
+      id: string,
+      writer: string,
+      before: Journal,
+      next: Journal,
+      xp: number
+    ) {
+      const rows = await sql`with changed as (
+        update ${guests} set journal=${sql.json({ ...next })}
+        where id=${id} and writer=${writer} and expires_at>clock_timestamp()
+        and coalesce(journal,${sql.json({ ...blankJournal() })}::jsonb)=${sql.json({ ...before })}::jsonb
+        returning id
+      ), earned as (
+        insert into ${rewards}(token,guest_id,xp)
+        select ${randomUUID()},id,${xp}::int from changed where ${xp}::int>0
+      ) select id from changed`;
+      return rows.length === 1;
+    },
+    async saveProfile(id: string, writer: string, next: Profile) {
+      const rows =
+        await sql`update ${guests} set profile=${sql.json({ ...next })} where id=${id} and writer=${writer} and expires_at>clock_timestamp() returning id`;
+      return rows.length === 1;
+    },
+    async treasure(id: string, writer: string, chest: Chest) {
+      const rows = await sql`with earned as (
+        insert into ${sql(`${schema}.inventory`)}(guest_id,item,quantity)
+        select id,${chest.item},1 from ${guests} where id=${id} and writer=${writer}
+        and expires_at>clock_timestamp() for update on conflict(guest_id,item) do nothing returning guest_id
+      )
+      insert into ${rewards}(token,guest_id,xp)
+      select ${randomUUID()},guest_id,${chest.xp} from earned returning token`;
+      return rows.length === 1;
+    },
+    async reward(id: string, writer: string, token: string, elite = false) {
       const [row] = await sql`with claim as (
         insert into ${rewards}(token,guest_id,xp)
-        select ${token},id,${elite?ELITE_XP:SLIME_XP} from ${guests} where id=${id} and writer=${writer}
+        select ${token},id,${elite ? ELITE_XP : SLIME_XP} from ${guests} where id=${id} and writer=${writer}
         and expires_at>clock_timestamp() for update on conflict(token) do nothing returning guest_id
       )
       insert into ${sql(`${schema}.inventory`)} as stacks(guest_id,item,quantity)
-      select guest_id,${elite?'core':'crystal'},1 from claim
+      select guest_id,${elite ? "core" : "crystal"},1 from claim
       on conflict(guest_id,item) do update set quantity=stacks.quantity+1 returning quantity`;
       return (
         row && z.object({ quantity: z.int().positive() }).parse(row).quantity
@@ -110,7 +151,7 @@ export async function storage(sql: Sql | TransactionSql, schema = "moonfall") {
     async claim(id: string) {
       const writer = randomUUID();
       const [row] = await sql`update ${guests} set writer=${writer}
- where id=${id} and expires_at>clock_timestamp() returning id,serial,look,x,y,profile`;
+ where id=${id} and expires_at>clock_timestamp() returning id,serial,look,x,y,profile,journal`;
       const data = record.parse(row);
       const [earned] =
         await sql`select coalesce(sum(xp),0)::int as xp from ${rewards} where guest_id=${id}`;
@@ -119,7 +160,8 @@ export async function storage(sql: Sql | TransactionSql, schema = "moonfall") {
         writer,
         xp: z.object({ xp: z.int().nonnegative() }).parse(earned).xp,
         inventory: await gathering.inventory(id),
- profile:data.profile??starter,
+        journal: data.journal ?? blankJournal(),
+        profile: data.profile ?? starter,
         look: data.look ?? defaults(data.serial - 1),
         position:
           data.x === null || data.y === null
