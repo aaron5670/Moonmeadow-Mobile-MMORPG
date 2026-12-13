@@ -23,6 +23,10 @@
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tsconfig.base.json"]
     },
-    "test": { "dependsOn": ["^build"], "cache": false }
+    "test": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "passThroughEnv": ["MOONFALL_TEST_DATABASE"]
+    }
   }
 }

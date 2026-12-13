@@ -4,6 +4,14 @@ import Phaser from "phaser";
 
 type Hero = InstanceType<typeof Player>;
 const sheets = {
+  "star-fall": {
+    frameWidth: 232,
+    frameHeight: 172,
+    end: 75,
+    x: 124,
+    y: 150,
+    scale: 1,
+  },
   "collect-burst": {
     frameWidth: 112,
     frameHeight: 108,

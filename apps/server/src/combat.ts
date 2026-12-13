@@ -8,6 +8,8 @@ import {
   defense,
   ELITE_HP,
   FLOOR,
+  forest,
+  inForest,
   inside,
   MELEE_REACH,
   MOONSTEP_MS,
@@ -20,6 +22,7 @@ import {
   WORLD_WIDTH,
 } from "@rpg/protocol";
 import { hollow } from "./hollow.ts";
+import type { Moonfall } from "./moonfall.ts";
 import { clearRun } from "./physics.ts";
 import type { Terrain } from "./terrain.ts";
 
@@ -169,7 +172,7 @@ function chase(nest: Nest, hero: Hero | undefined, now: number, dt: number) {
   );
 }
 
-export function combat(world: WorldState, terrain: Terrain) {
+export function combat(world: WorldState, terrain: Terrain, event?: Moonfall) {
   const all = nests(world, terrain);
   const dungeon = hollow(world);
   function attack(hero: Hero, timers: Timers, now: number) {
@@ -177,9 +180,7 @@ export function combat(world: WorldState, terrain: Terrain) {
       return;
     }
     const victim = target(all, hero, MOONSTEP_REACH);
-    const foe =
-      inside(hero) && hero.y === DEPTH ? ROOMS[world.stage] : undefined;
-    const x = foe?.x ?? victim?.slime.x;
+    const x = aim(world, hero, victim);
     const left = !inside(hero) && (x === undefined ? hero.left : x < hero.x);
     hero.left = left;
     hero.swing = left ? -1 : 1;
@@ -232,20 +233,12 @@ export function combat(world: WorldState, terrain: Terrain) {
     }
     timers.hitAt = 0;
     timers.dash = undefined;
-    if (inside(hero)) {
+    if (inForest(hero)) {
+      event?.hit(hero, timers.power, world.epoch);
+    } else if (inside(hero)) {
       dungeon.hit(hero, timers.power);
     } else {
-      const victim = target(all, hero, MELEE_REACH);
-      if (
-        victim &&
-        (!dash || victim === dash.nest) &&
-        hero.grounded &&
-        (victim.slime.x - hero.x) * hero.swing >= 0
-      ) {
-        hero.impactX = victim.slime.x;
-        hero.impactY = victim.slime.y;
-        hit(victim, now, timers.power);
-      }
+      strikeSlime(all, hero, dash, now, timers.power);
     }
     return Boolean(dash);
   }
@@ -366,5 +359,34 @@ export function hurt(
       cancelAttack(hero, timers);
     }
     timers.revive = now + 3000;
+  }
+}
+
+function aim(world: WorldState, hero: Hero, victim: Nest | undefined) {
+  const foe = inside(hero) && hero.y === DEPTH ? ROOMS[world.stage] : undefined;
+  const x =
+    inForest(hero) && world.keeper
+      ? forest.guardian
+      : (foe?.x ?? victim?.slime.x);
+  return x;
+}
+
+function strikeSlime(
+  all: Nest[],
+  hero: Hero,
+  dash: Dash | undefined,
+  now: number,
+  power: number
+) {
+  const victim = target(all, hero, MELEE_REACH);
+  if (
+    victim &&
+    (!dash || victim === dash.nest) &&
+    hero.grounded &&
+    (victim.slime.x - hero.x) * hero.swing >= 0
+  ) {
+    hero.impactX = victim.slime.x;
+    hero.impactY = victim.slime.y;
+    hit(victim, now, power);
   }
 }

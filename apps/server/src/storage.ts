@@ -30,6 +30,7 @@ const map = z.object({
     .length(size)
     .regex(/^[.TPLRFMGB]+$/u),
   lights: z.int().min(0).max(3),
+  bridge: z.int().min(0).max(3),
   revision: z.int().nonnegative(),
 });
 const record = z.object({
@@ -56,6 +57,7 @@ export async function initialize(sql: TransactionSql, schema = "moonfall") {
  id text primary key, seed text not null, version integer not null,
  tiles text not null, props text not null, lights smallint not null default 3 check(lights between 0 and 3),
  revision integer not null default 0, updated_at timestamptz not null default now())`;
+  await sql`alter table ${worlds} add column if not exists bridge smallint not null default 0 check(bridge between 0 and 3)`;
   await sql`create table if not exists ${guests} (
  id uuid primary key default gen_random_uuid(),
  session_hash text unique not null, expires_at timestamptz not null,
@@ -97,7 +99,7 @@ export async function storage(sql: Sql | TransactionSql, schema = "moonfall") {
   const worlds = sql(`${schema}.worlds`);
   const guests = sql(`${schema}.guests`);
   const [world] =
-    await sql`select version,tiles,props,lights,revision from ${worlds} where id='maanweide'`;
+    await sql`select version,tiles,props,lights,revision,bridge from ${worlds} where id='maanweide'`;
   const level = map.parse(world);
   const rewards = sql(`${schema}.rewards`);
   const gathering = harvestStorage(sql, schema);

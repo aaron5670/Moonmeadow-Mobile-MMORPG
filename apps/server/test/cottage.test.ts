@@ -20,6 +20,21 @@ test("older gardens get independent cottages and rejected edits cannot mutate a 
     farmIntent.safeParse({ ...place, owner: "Fern" }).success,
     false
   );
+  for (const item of ["starbloom", "starlight"] as const) {
+    const trophy = { ...place, item };
+    assert.equal(
+      cultivate(home, {}, trophy, 10),
+      "Unlock this piece in Whispering Forest."
+    );
+    const unlocked = cultivate(
+      home,
+      { lastStar: 100, starlight: 1 },
+      trophy,
+      10
+    );
+    assert.ok(typeof unlocked !== "string");
+    assert.equal(unlocked.garden.cottage.rooms[0]?.slots[0], item);
+  }
   const result = cultivate(home, {}, place, 10);
   assert.ok(typeof result !== "string");
   assert.equal(result.garden.cottage.rooms[0]?.slots[0], "sofa");

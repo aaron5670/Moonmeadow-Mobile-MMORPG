@@ -1,7 +1,9 @@
 import { schema, t } from "@colyseus/schema";
 import { z } from "zod";
 import { cottageActions } from "./cottage.ts";
+import { gateX } from "./hollow.ts";
 import { WALK_X } from "./homes.ts";
+import { forest } from "./moonfall.ts";
 import { crops, meals, produce } from "./produce.ts";
 import { guides, villagers } from "./quests.ts";
 
@@ -9,7 +11,7 @@ export const FARM = "farm";
 export const FARMED = "farmed";
 export const ROUTE = "route";
 export const ROUTED = "routed";
-export const gateX = 4376;
+
 export const furniture = ["bench", "planter"] as const;
 export const goodsFromFarm = [...produce, ...meals, ...furniture] as const;
 export const growSeconds = { carrot: 8, pumpkin: 18 };
@@ -63,9 +65,22 @@ export const farmIntent = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("eat"), item: z.enum(meals) }),
 ]);
 export type FarmIntent = z.infer<typeof farmIntent>;
-export const routeIntent = z.enum(["meadow", "hollow", "walk", ...villagers]);
+export const routeIntent = z.enum([
+  "forest",
+  "moonstone",
+  "meadow",
+  "hollow",
+  "walk",
+  ...villagers,
+]);
 export type Route = z.infer<typeof routeIntent>;
 export function destination(route: Route) {
+  if (route === "forest") {
+    return forest.berries;
+  }
+  if (route === "moonstone") {
+    return forest.bell;
+  }
   if (route === "walk") {
     return WALK_X;
   }

@@ -272,6 +272,10 @@ function draw(
 
 export class Landscape {
   private lights = 3;
+  private lastX = Number.NaN;
+  private lastY = 0;
+  private lastWidth = 0;
+  private lastHeight = 0;
   private readonly buildings = new Map<string, string>();
   private readonly harvested = new Map<string, string>();
   private readonly chunks = new Map<string, Chunk>();
@@ -284,6 +288,7 @@ export class Landscape {
     scene.events.once("shutdown", () => this.clear());
   }
   clear() {
+    this.lastX = Number.NaN;
     for (const release of this.active.values()) {
       release();
     }
@@ -321,6 +326,7 @@ export class Landscape {
     return changed;
   }
   private invalidateNode(node: number) {
+    this.lastX = Number.NaN;
     const key = `${Math.floor((node % COLUMNS) / CHUNK)},${Math.floor(node / (COLUMNS * CHUNK))}`;
     this.active.get(key)?.();
     this.active.delete(key);
@@ -374,6 +380,7 @@ export class Landscape {
     if (this.lights === lights) {
       return;
     }
+    this.lastX = Number.NaN;
     this.lights = lights;
     for (const [key, chunk] of this.chunks) {
       if (chunk.props.includes("L")) {
@@ -383,6 +390,7 @@ export class Landscape {
     }
   }
   apply(update: WindowUpdate) {
+    this.lastX = Number.NaN;
     for (const key of this.chunks.keys()) {
       if (!update.keep.includes(key)) {
         this.active.get(key)?.();
@@ -398,6 +406,19 @@ export class Landscape {
   // Keep the server's prefetch ring as compact data. Rasterize only near
   // the viewport, including the crowns of trees rooted below the view.
   show(x: number, y: number, width: number, height: number) {
+    // The prefetch margins below allow one tile of camera travel between scans.
+    if (
+      Math.abs(x - this.lastX) < TILE &&
+      Math.abs(y - this.lastY) < TILE &&
+      width === this.lastWidth &&
+      height === this.lastHeight
+    ) {
+      return;
+    }
+    this.lastX = x;
+    this.lastY = y;
+    this.lastWidth = width;
+    this.lastHeight = height;
     for (const [key, chunk] of this.chunks) {
       const dx = Math.abs(x - (chunk.x + 0.5) * SPAN) - (SPAN + width) / 2;
       const dy = Math.abs(y - (chunk.y + 0.5) * SPAN) - (SPAN + height) / 2;

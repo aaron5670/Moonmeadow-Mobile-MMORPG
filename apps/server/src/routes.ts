@@ -1,6 +1,8 @@
 import {
   COLUMNS,
+  DEPTH,
   destination,
+  inForest,
   ROWS,
   routeIntent,
   surfaceY,
@@ -23,25 +25,26 @@ export function skyline(terrain: Terrain) {
 export function ride(
   body: Body & { axis: number },
   raw: unknown,
-  heights: string
+  heights: string,
+  shortcut = false
 ) {
   const hero = body.player;
   const route = routeIntent.safeParse(raw);
   if (
     !(route.success && hero.grounded && hero.hp) ||
     hero.swing ||
-    hero.y !== surfaceY(heights, hero.x) ||
-    hero.y > 480
+    (!inForest(hero) && (hero.y !== surfaceY(heights, hero.x) || hero.y > 480))
   ) {
     return "Stand on the surface to travel.";
   }
+  if (route.data === "moonstone" && !shortcut) {
+    return "Discover the waterfall Echo first.";
+  }
+  const trail = route.data === "forest" || route.data === "moonstone";
   hero.x = destination(route.data);
-  hero.y = surfaceY(heights, hero.x);
+  hero.y = trail ? DEPTH : surfaceY(heights, hero.x);
   // Face the shopkeeper so the fox arrives behind the player, clear of the door.
-  hero.left =
-    typeof route.data === "string" &&
-    route.data !== "hollow" &&
-    route.data !== "meadow";
+  hero.left = !trail && route.data !== "hollow" && route.data !== "meadow";
   hero.foxX = hero.x + (hero.left ? 22 : -18);
   hero.foxY = hero.y;
   body.axis = 0;

@@ -9,6 +9,7 @@ import {
   roomDecor,
   roomNumber,
   TILE,
+  unlocked,
 } from "@rpg/protocol";
 import { z } from "zod";
 
@@ -113,6 +114,9 @@ export function customize(
   }
   switch (intent.action) {
     case "arrange":
+      if (!unlocked(intent.item, bag)) {
+        return "Unlock this piece in Whispering Forest.";
+      }
       room.slots[intent.slot] = intent.item;
       return "";
     case "finish":
@@ -131,20 +135,28 @@ export function customize(
       return "";
     }
     case "store": {
-      const { item, deposit } = intent;
-      const source = deposit ? bag : room.chest;
-      const target = deposit ? room.chest : bag;
-      const count = target[item] ?? 0;
-      if (deposit && count >= 99) {
-        return "That stack is full.";
-      }
-      if (!spend(source, item)) {
-        return deposit ? "Your bag has none left." : "The chest has none left.";
-      }
-      target[item] = count + 1;
-      return "";
+      return transfer(room, bag, intent);
     }
     default:
       return "Unknown cottage action.";
   }
+}
+
+function transfer(
+  room: Cottage["rooms"][number],
+  bag: Inventory,
+  intent: Extract<Change, { action: "store" }>
+) {
+  const { item, deposit } = intent;
+  const source = deposit ? bag : room.chest;
+  const target = deposit ? room.chest : bag;
+  const count = target[item] ?? 0;
+  if (deposit && count >= 99) {
+    return "That stack is full.";
+  }
+  if (!spend(source, item)) {
+    return deposit ? "Your bag has none left." : "The chest has none left.";
+  }
+  target[item] = count + 1;
+  return "";
 }

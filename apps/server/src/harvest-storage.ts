@@ -1,5 +1,6 @@
 import type { Inventory, Material } from "@rpg/protocol";
 import {
+  discoveries,
   extras,
   goodsFromFarm,
   INGREDIENTS,
@@ -45,6 +46,7 @@ export function harvestStorage(sql: ISql, schema: string) {
       ...PRODUCTS,
       ...RELICS,
       ...extras,
+      ...discoveries,
       ...goodsFromFarm,
     ]),
     quantity: z.int().positive(),

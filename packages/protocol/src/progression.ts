@@ -11,7 +11,7 @@ export const INGREDIENTS = [
 ] as const;
 export const profile = z.strictObject({
   weapon: z.enum(["", "oak", "lunar", "thorn"]),
-  armor: z.enum(["", "woven", "scale", "shell"]),
+  armor: z.enum(["", "woven", "scale", "shell", "mantle"]),
   strength: z.int().min(0).max(9),
   vitality: z.int().min(0).max(9),
 });
@@ -69,6 +69,9 @@ export function damage(hero: {
 export function defense(armor: string, lining = 0, meal = "") {
   const food = meal === "tart" ? 4 : 0;
   const bonus = lining * 2 + food;
+  if (armor === "mantle") {
+    return 10 + bonus;
+  }
   if (armor === "shell") {
     return 16 + bonus;
   }

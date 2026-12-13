@@ -12,6 +12,7 @@ import {
   ELITE_XP,
   FARM,
   FARMED,
+  forest,
   GATHER,
   gatheringIntent,
   HEAL,
@@ -19,13 +20,16 @@ import {
   HOME,
   homeIntent,
   INVENTORY,
+  inForest,
   inside,
   JOURNAL,
   JUMP,
   LAMP,
   lampOn,
+  MOONFALL,
   MOVE,
   maxHealth,
+  moonIntent,
   nearLamp,
   PET,
   Player,
@@ -38,18 +42,21 @@ import {
   SAVING,
   SLIME_XP,
   STREAM,
+  spans,
   standingTile,
   starter,
   surfaceY,
   TILE,
   TRADE,
   TRADED,
+  TRAIL,
   TRAVELLED,
   TREASURE,
   tradeIntent,
   WALK_X,
   WORK,
   WORKED,
+  WORLD_WIDTH,
   World,
   workIntent,
 } from "@rpg/protocol";
@@ -63,6 +70,7 @@ import type { Housing, Journey } from "./housing.ts";
 import { reject } from "./housing.ts";
 import { dayTick, followFox, habitats } from "./life.ts";
 import { applyPurchase, doorway, exchange } from "./market.ts";
+import type { Moonfall } from "./moonfall.ts";
 import type { Body } from "./physics.ts";
 import { advance, jump } from "./physics.ts";
 import { train } from "./progression.ts";
@@ -121,6 +129,11 @@ export class Meadow extends Room<{ state: WorldState }> {
     epoch: 0,
     skyline: "",
     home: false,
+    bridge: 0,
+    phase: "quiet",
+    starTime: 0,
+    keeper: 0,
+    wave: "",
   });
   override maxClients = 32;
   override maxMessagesPerSecond = 30;
@@ -132,15 +145,18 @@ export class Meadow extends Room<{ state: WorldState }> {
   private readonly combat;
   private readonly housing: Housing;
   private readonly game: Runtime | undefined;
+  private readonly event: Moonfall;
+  private lastWave = 0;
   private nextLight = 0;
   private harvestVersion = -1;
   private readonly harvest;
   private readonly workshop;
   private buildVersion = -1;
 
-  constructor(game: Runtime | undefined, housing: Housing) {
+  constructor(game: Runtime | undefined, housing: Housing, event: Moonfall) {
     super();
     this.game = game;
+    this.event = event;
     this.housing = housing;
     this.level = carve(game?.store.level ?? generate(worldSeed));
     this.workshop = game?.workshop ?? workshop(this.level);
@@ -148,10 +164,12 @@ export class Meadow extends Room<{ state: WorldState }> {
     this.regions = new Regions(this.level);
     this.terrain = colliders(this.level.tiles);
     this.state.skyline = skyline(this.terrain);
-    this.combat = combat(this.state, this.terrain);
+    this.combat = combat(this.state, this.terrain, event);
   }
   override onCreate() {
+    this.event.sync(this.state, Date.now() / 1000);
     habitats(this.state, this.terrain);
+    this.onMessage(MOONFALL, (client, raw: unknown) => this.trail(client, raw));
     this.onMessage(FARM, (client) =>
       client.send(FARMED, "Travel to your homestead first.")
     );
@@ -167,7 +185,15 @@ export class Meadow extends Room<{ state: WorldState }> {
         return;
       }
       body.nextRoute = now + 350;
-      client.send(ROUTED, ride(body, raw, this.state.skyline));
+      client.send(
+        ROUTED,
+        ride(
+          body,
+          raw,
+          this.state.skyline,
+          Boolean(body.inventory.echo) && this.state.bridge === spans
+        )
+      );
     });
     this.onMessage(TRADE, (client, raw: unknown) => this.trade(client, raw));
     this.onMessage(QUEST, (client, raw: unknown) => {
@@ -236,9 +262,11 @@ export class Meadow extends Room<{ state: WorldState }> {
     this.setSimulationInterval((dt) => this.step(dt), STEP_MS);
   }
   private step(dt: number) {
-    this.state.tick = dayTick(Date.now());
-    this.state.epoch = Math.floor(Date.now() / 1000);
+    const now = Date.now();
+    this.state.tick = dayTick(now);
+    this.state.epoch = Math.floor(now / 1000);
 
+    this.event.sync(this.state, now / 1000);
     this.buildVersion = this.workshop.sync(
       this.buildVersion,
       this.state.buildings
@@ -277,14 +305,23 @@ export class Meadow extends Room<{ state: WorldState }> {
         this.terrain
       );
       barrier(body.player, this.state);
+      this.event.limit(body.player, this.state.epoch);
       body.quests.survey(this.clock.elapsedTime);
       animate(body, previousX, this.clock.elapsedTime);
-      followFox(body.player, this.terrain, dt, previousX);
+      followFox(
+        body.player,
+        this.terrain,
+        dt,
+        previousX,
+        WORLD_WIDTH,
+        body.inventory.bond
+      );
       body.player.happy = this.clock.elapsedTime < body.happyUntil;
       if (
         body.save &&
         body.player.grounded &&
         !inside(body.player) &&
+        !inForest(body.player) &&
         !body.outside
       ) {
         body.save.latest.x = body.player.x;
@@ -295,8 +332,61 @@ export class Meadow extends Room<{ state: WorldState }> {
         body.client.send(STREAM, patch);
       }
     }
+    this.shockwave();
     this.combat.dungeon.step(this.clock.elapsedTime, this.dungeonDamage);
     this.combat.step(this.clock.elapsedTime, dt, this.damage, this.collect);
+  }
+  private shockwave() {
+    if (this.state.wave !== "strike" || this.lastWave === this.state.epoch) {
+      return;
+    }
+    this.lastWave = this.state.epoch;
+    for (const player of this.state.players.values()) {
+      if (
+        inForest(player) &&
+        player.grounded &&
+        Math.abs(player.x - forest.guardian) <= 84
+      ) {
+        this.damage(player, false, 28);
+      }
+    }
+  }
+  private trail(client: Client, raw: unknown) {
+    const body = this.bodies.get(client.sessionId);
+    const intent = moonIntent.safeParse(raw);
+    const now = this.clock.elapsedTime;
+    if (
+      !(body?.connected && intent.success) ||
+      body.inventoryTask ||
+      now < body.nextGate
+    ) {
+      client.send(TRAIL, "Try again in a moment.");
+      return;
+    }
+    body.nextGate = now + 300;
+    const previous = body.inventory;
+    body.inventoryTask = this.event
+      .act(body, intent.data, Math.floor(Date.now() / 1000))
+      .then((message) => {
+        if (!body.connected) {
+          return;
+        }
+        if (previous !== body.inventory) {
+          body.client.send(INVENTORY, body.inventory);
+          if (
+            intent.data === "play" ||
+            intent.data === "feed" ||
+            intent.data === "echo"
+          ) {
+            body.happyUntil = this.clock.elapsedTime + 1800;
+          }
+        }
+        body.client.send(TRAIL, message);
+      })
+      .catch(() => Meadow.warn(body, true))
+      .finally(() => {
+        body.inventoryTask = undefined;
+      });
   }
   private readonly dungeonDamage = (player: Body["player"], power: number) =>
     this.damage(player, false, power);
@@ -609,6 +699,12 @@ export class Meadow extends Room<{ state: WorldState }> {
     if (body.outside && (work.action === "place" || work.action === "pack")) {
       return Promise.resolve("Build outside the shop.");
     }
+    if (
+      inForest(body.player) &&
+      (work.action === "place" || work.action === "pack")
+    ) {
+      return Promise.resolve("Keep the forest path clear.");
+    }
     if (inside(body.player) && work.action === "place") {
       return Promise.resolve("Build outside Crystal Hollow.");
     }
@@ -672,7 +768,8 @@ export class Meadow extends Room<{ state: WorldState }> {
     if (
       !(body?.connected && body.player.hp) ||
       body.inventoryTask ||
-      body.outside
+      body.outside ||
+      inForest(body.player)
     ) {
       return;
     }
@@ -844,7 +941,7 @@ export class Meadow extends Room<{ state: WorldState }> {
           }
         }
       ),
-      inventory: account?.inventory ?? {},
+      inventory: account ? account.inventory : {},
       nextGate: 0,
       nextGather: 0,
       nextPickup: 0,

@@ -15,6 +15,7 @@ import type {
 import {
   goodsFromFarm,
   HOME_X,
+  inForest,
   positions,
   ROOM_Y,
   roomAt,
@@ -230,6 +231,8 @@ export function atlas(
         return mapView(
           state,
           details,
+          bag,
+          inForest(player),
           choose,
           () => show("create"),
           () => browse(),
@@ -262,7 +265,7 @@ export function atlas(
     bar.append(action("Close", () => dialog.close()));
     const next = panel(world, hero, info);
     view.replaceChildren(bar, next);
-    if (active === "map" && !world.home) {
+    if (active === "map" && !world.home && !inForest(hero)) {
       view.insertBefore(illustration(hero.x), next);
     }
     clocks();
@@ -521,11 +524,12 @@ export function atlas(
     return home ? `Visit ${home.name}` : "";
   }
   function actions(state: WorldState, player: Hero) {
-    const hide = player.y > 480 || !player.hp || !info;
+    const hide = (player.y > 480 && !inForest(player)) || !player.hp || !info;
     if (open.hidden !== hide) {
       open.hidden = hide;
     }
-    const label = hide || !info ? "" : nearby(state, player, info);
+    const label =
+      hide || !info || inForest(player) ? "" : nearby(state, player, info);
     if (tend.hidden !== !label) {
       tend.hidden = !label;
     }

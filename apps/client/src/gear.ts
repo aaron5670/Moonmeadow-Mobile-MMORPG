@@ -14,6 +14,7 @@ import {
 
 export const gearNames = {
   shell: "Gloom shell",
+  mantle: "Starwarden mantle",
   thorn: "Bloomthorn",
   oak: "Oak sword",
   lunar: "Moon sword",
@@ -22,6 +23,7 @@ export const gearNames = {
 };
 const bonuses = {
   shell: "Blocks 16 damage",
+  mantle: "Blocks 10 damage",
   thorn: "8 base damage",
   oak: "2 base damage",
   lunar: "5 base damage",

@@ -1,7 +1,8 @@
 import type { Appearance, Player } from "@rpg/protocol";
-import { FRAMES, levelOf } from "@rpg/protocol";
+import { FRAMES, forest, inForest, levelOf } from "@rpg/protocol";
 import Phaser from "phaser";
 import { flash } from "./combat";
+import { Motion } from "./motion";
 import { Strike } from "./strike";
 
 // Keep row offsets in sync with art/adventurers.px.js.
@@ -19,6 +20,8 @@ export interface Nameplate {
   y: number;
 }
 export class Avatar {
+  readonly motion = new Motion();
+  private readonly petMotion = new Motion();
   private readonly sword: Phaser.GameObjects.Image;
   private readonly vest: Phaser.GameObjects.Image;
   private readonly fox: Phaser.GameObjects.Image;
@@ -86,12 +89,12 @@ export class Avatar {
       flash(
         scene,
         this.hp > player.hp ? "hit-spark" : "heal",
-        player.x,
-        player.y
+        this.motion.x,
+        this.motion.y
       );
     }
     this.hp = player.hp;
-    return this.strike.sync(player);
+    return this.strike.sync(player, this.motion);
   }
   private equipment(
     player: InstanceType<typeof Player>,
@@ -99,34 +102,38 @@ export class Avatar {
   ) {
     const left = player.swing ? player.swing < 0 : player.left;
     const dir = left ? -1 : 1;
-    const armor = player.armor === "scale" ? 3 : 2;
+    const basic = player.armor === "scale" ? 3 : 2;
+    const armor = player.armor === "mantle" ? 7 : basic;
     const sword = player.weapon === "lunar" ? 1 : 0;
     this.vest
       .setVisible(Boolean(player.armor && player.hp))
       .setFrame(player.armor === "shell" ? 5 : armor)
-      .setPosition(player.x + pose.lean * player.swing, player.y - 6);
+      .setPosition(this.motion.x + pose.lean * player.swing, this.motion.y - 6);
     this.sword
       .setVisible(Boolean(player.weapon && player.hp))
       .setFrame(player.weapon === "thorn" ? 6 : sword)
       .setFlipX(left)
       .setOrigin(left ? 0.78 : 0.22, 0.72)
       .setPosition(
-        player.x + dir * (pose.lean + pose.hand),
-        player.y - pose.lift
+        this.motion.x + dir * (pose.lean + pose.hand),
+        this.motion.y - pose.lift
       )
       .setAngle(dir * pose.angle);
   }
   private companion(player: InstanceType<typeof Player>) {
+    const pet = this.petMotion.sample(
+      player.foxX,
+      player.foxY,
+      this.fox.scene.time.now
+    );
     const rest = player.foxRest && !player.happy;
     const wave = Math.sin(this.fox.scene.time.now * 0.016);
     const lift = player.happy ? Math.abs(wave) * 6 : Math.max(0, wave) * 2;
     this.fox
       .setFrame(rest ? 1 : 0)
-      .setFlipX(player.foxX > player.x)
-      .setPosition(player.foxX, player.foxY - (rest ? 0 : Math.round(lift)));
-    this.heart
-      .setVisible(player.happy)
-      .setPosition(player.foxX, player.foxY - 18);
+      .setFlipX(pet.x > this.motion.x)
+      .setPosition(pet.x, pet.y - (rest ? 0 : Math.round(lift)));
+    this.heart.setVisible(player.happy).setPosition(pet.x, pet.y - 18);
   }
   sync(
     player: InstanceType<typeof Player>,
@@ -135,9 +142,9 @@ export class Avatar {
   ) {
     this.companion(player);
     const inView =
-      Math.abs(player.x - camera.midPoint.x) <
+      Math.abs(this.motion.x - camera.midPoint.x) <
         camera.width / (2 * camera.zoom) + 14 &&
-      Math.abs(player.y - camera.midPoint.y) <
+      Math.abs(this.motion.y - camera.midPoint.y) <
         camera.height / (2 * camera.zoom) + 24;
     if (this.visible !== inView) {
       this.visible = inView;
@@ -167,14 +174,14 @@ export class Avatar {
         this.frames[index] = frame;
       }
       image
-        .setPosition(player.x + pose.lean * player.swing, player.y)
+        .setPosition(this.motion.x + pose.lean * player.swing, this.motion.y)
         .setFlipX(player.swing ? player.swing < 0 : player.left)
         .setScale(1, player.hp === 0 ? 0.3 : 1)
         .setAlpha(player.hp ? 1 : 0.5);
       index += 1;
     }
     this.nameplate(player);
-    this.place(player.x, player.y, camera.zoom, placed);
+    this.place(this.motion.x, this.motion.y, camera.zoom, placed);
   }
   private nameplate(player: InstanceType<typeof Player>) {
     const label = `${player.laureate ? "★ " : ""}${player.name} · L${levelOf(player.xp)}`;
@@ -188,7 +195,9 @@ export class Avatar {
     const { bounds } = this;
     bounds.x = x;
     bounds.width = this.label.width / zoom;
-    bounds.y = y - 22;
+    const nearGuardian =
+      inForest({ x, y }) && Math.abs(x - forest.guardian) <= 45;
+    bounds.y = y - (nearGuardian ? 44 : 22);
     const height = 21 / zoom;
     for (let lane = 0; lane < 6; lane += 1) {
       if (

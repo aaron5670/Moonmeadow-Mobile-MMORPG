@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const HOME_ROOM = "homestead_v2";
+export const HOME_ROOM = "homestead_v3";
 export const HOME = "home";
 export const HOME_REPLY = "homeReply";
 export const TRANSFER = "transfer";

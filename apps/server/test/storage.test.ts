@@ -402,6 +402,34 @@ test("isolated PostgreSQL guest, stale writer protection and world recovery", {
       const returned = await restored.claim(id);
       assert.deepEqual(returned.inventory, stored.bag);
       assert.deepEqual(returned.look, look);
+      const beam = { ...returned.inventory, timber: 1, bond: 1 };
+      assert.ok(
+        await restored.workshop.save(returned, returned.inventory, {
+          bag: beam,
+        })
+      );
+      const contribution = {
+        bag: { ...returned.inventory, built: 1, bond: 1 },
+        bridge: 0,
+      };
+      assert.equal(
+        await restored.workshop.save(first, beam, contribution),
+        false
+      );
+      assert.ok(await restored.workshop.save(returned, beam, contribution));
+      assert.equal(
+        await restored.workshop.save(returned, contribution.bag, {
+          bag: beam,
+          bridge: 0,
+        }),
+        false
+      );
+      const persisted = await storage(tx, schema);
+      assert.equal(persisted.level.bridge, 1);
+      assert.deepEqual(
+        await persisted.gathering.inventory(id),
+        contribution.bag
+      );
       assert.equal((await homes.own(id))?.id, home.id);
       const other = await homes.create(visitor, visitor.look.name, "public");
       assert.ok(other);

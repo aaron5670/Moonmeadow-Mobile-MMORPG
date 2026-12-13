@@ -69,7 +69,7 @@
   height: 32px;
   image-rendering: pixelated;
   background: url("/assets/gear.png") no-repeat;
-  background-size: 224px 32px;
+  background-size: 256px 32px;
 }
 #equipment .gear-row.worn strong {
   color: #92dec4;

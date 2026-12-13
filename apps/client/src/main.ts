@@ -21,11 +21,13 @@ import {
   homeReply,
   household,
   INVENTORY,
+  inForest,
   inside,
   JOURNAL,
   JUMP,
   LAMP,
   lampOn,
+  MOONFALL,
   MOVE,
   nearLamp,
   PET,
@@ -48,6 +50,7 @@ import {
   TILE,
   TRADE,
   TRADED,
+  TRAIL,
   TRANSFER,
   TRAVELLED,
   TREASURE,
@@ -66,6 +69,7 @@ import { combatHud, loadCombat } from "./combat";
 import { controls } from "./controls";
 import { displayOptions } from "./display";
 import { loadFarm } from "./fields";
+import { loadForest } from "./forest";
 import { gameAudio } from "./game-audio";
 import { hollowView } from "./hollow";
 import { loadShops } from "./interiors";
@@ -73,6 +77,7 @@ import { inventoryHud } from "./inventory";
 import { Landscape } from "./landscape";
 import { livingWorld } from "./life";
 import { marketHud } from "./market";
+import { moonfallView } from "./moonfall";
 import { opening } from "./opening";
 import { questHud } from "./quests";
 import { scenery } from "./scenery";
@@ -109,6 +114,20 @@ type GameRoom = Awaited<ReturnType<typeof join>>;
 function yardFocus(x: number, width: number) {
   const margin = Math.max(0, (width - 270) / 2);
   return Math.min(x + margin, Math.max(x - margin, HOME_X));
+}
+function coordinates(player: { x: number; y: number; grounded: boolean }) {
+  const label = `X ${Math.round(player.x)}`;
+  if (position.textContent !== label) {
+    position.textContent = label;
+  }
+  const yLabel = String(Math.round(player.y));
+  if (position.getAttribute("data-y") !== yLabel) {
+    position.setAttribute("data-y", yLabel);
+  }
+  const grounded = String(player.grounded);
+  if (position.getAttribute("data-grounded") !== grounded) {
+    position.setAttribute("data-grounded", grounded);
+  }
 }
 class MeadowScene extends Phaser.Scene {
   private readonly avatars = new Map<string, Avatar>();
@@ -152,6 +171,7 @@ class MeadowScene extends Phaser.Scene {
   private terrain?: Landscape;
   private market?: ReturnType<typeof marketHud>;
   private quests?: ReturnType<typeof questHud>;
+  private eventView?: ReturnType<typeof moonfallView>;
   private hollow?: ReturnType<typeof hollowView>;
   private focus: number | undefined;
   preload() {
@@ -159,6 +179,7 @@ class MeadowScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.DESTROY, () => this.lifetime.abort());
     loadCombat(this);
     loadFarm(this);
+    loadForest(this);
     loadShops(this);
     for (const id of villagers) {
       this.load.image(id, `/assets/${id}.png`);
@@ -209,6 +230,12 @@ class MeadowScene extends Phaser.Scene {
       this.lifetime.signal
     );
     this.life = livingWorld(this);
+    this.eventView = moonfallView(
+      this,
+      (action) => this.room?.send(MOONFALL, action),
+      () => this.audio?.play("chime"),
+      this.lifetime.signal
+    );
     this.hollow = hollowView(
       this,
       (action) => this.room?.send(HOLLOW, action),
@@ -274,6 +301,7 @@ class MeadowScene extends Phaser.Scene {
     this.axis.clear();
     this.audio?.reset();
     this.hollow?.reset();
+    this.eventView?.reset();
     this.quests?.reset();
     this.market?.reset();
     this.atlas?.reset();
@@ -387,6 +415,7 @@ class MeadowScene extends Phaser.Scene {
       this.targetX = Number.NaN;
       position.setAttribute("data-chunks", update.keep.join(" "));
     });
+    listen<string>(TRAIL, (text) => this.eventView?.notice(text));
     listen<string>(FARMED, (err) => {
       const action = this.atlas?.farmed(err);
       if (action) {
@@ -410,6 +439,7 @@ class MeadowScene extends Phaser.Scene {
       this.audio?.items(items);
       this.inventory.items(items);
       this.hollow?.items(items);
+      this.eventView?.items(items);
       this.quests?.items(items);
       this.market?.items(items);
       this.atlas?.items(items);
@@ -521,24 +551,14 @@ class MeadowScene extends Phaser.Scene {
   }
   private follow(
     player: { x: number; y: number; grounded: boolean },
+    view: Avatar["motion"],
     world: WorldState,
     time: number,
+    delta: number,
     insideRoom: number
   ) {
     const camera = this.cameras.main;
     const { zoom } = camera;
-    const label = `X ${Math.round(player.x)}`;
-    if (position.textContent !== label) {
-      position.textContent = label;
-    }
-    const yLabel = String(Math.round(player.y));
-    if (position.getAttribute("data-y") !== yLabel) {
-      position.setAttribute("data-y", yLabel);
-    }
-    const grounded = String(player.grounded);
-    if (position.getAttribute("data-grounded") !== grounded) {
-      position.setAttribute("data-grounded", grounded);
-    }
     const mapWidth = world.home ? HOME_WIDTH : WORLD_WIDTH;
     const mapHeight = world.home ? SPAN : ROWS * TILE;
     const height = camera.height / zoom;
@@ -547,32 +567,31 @@ class MeadowScene extends Phaser.Scene {
       const pan = Math.max(0, 120 - camera.width / (2 * zoom));
 
       camera.centerOn(
-        Math.round(Math.min(center + pan, Math.max(center - pan, player.x))),
+        Math.min(center + pan, Math.max(center - pan, view.x)),
         ROOM_Y - Math.min(35, height * 0.19)
       );
       return;
     }
-    const target = player.y - height * 0.115;
+    const target = view.y - height * 0.115;
     const interior = shopAt(player);
-    const underground = inside(player) || interior;
+    const underground = inside(player) || interior || inForest(player);
     if (this.focus === undefined || Math.abs(this.focus - target) > 400) {
       this.focus = target;
       camera.setBounds(0, 0, mapWidth, mapHeight + (underground ? 180 : 0));
     }
     if (player.grounded || Math.abs(this.focus - target) > height * 0.21) {
-      this.focus += (target - this.focus) * 0.22;
+      this.focus += (target - this.focus) * (1 - 0.78 ** (delta * 0.06));
     }
     const width = camera.width / zoom;
-    const center = world.home ? yardFocus(player.x, width) : player.x;
+    const center = world.home ? yardFocus(view.x, width) : view.x;
     camera.centerOn(
       interior && width >= 160 ? shops[interior].x : center,
-      Math.round(this.focus)
+      this.focus
     );
-    const x = Math.round(
-      Math.max(width / 2, Math.min(mapWidth - width / 2, center))
-    );
-    const y = Math.round(
-      Math.max(height / 2, Math.min(mapHeight - height / 2, this.focus))
+    const x = Math.max(width / 2, Math.min(mapWidth - width / 2, center));
+    const y = Math.max(
+      height / 2,
+      Math.min(mapHeight - height / 2, this.focus)
     );
     if (this.life) {
       this.life.clock(world.tick, time);
@@ -616,7 +635,11 @@ class MeadowScene extends Phaser.Scene {
     }
     for (const [id, image] of this.avatars) {
       const other = players.get(id);
-      if (!other || (room.state.home && roomAt(other) !== insideRoom)) {
+      if (
+        !other ||
+        (room.state.home && roomAt(other) !== insideRoom) ||
+        (self && inForest(other) !== inForest(self))
+      ) {
         image.destroy();
         this.avatars.delete(id);
       }
@@ -624,7 +647,7 @@ class MeadowScene extends Phaser.Scene {
 
     return insideRoom;
   }
-  override update(time: number) {
+  override update(time: number, delta: number) {
     const { room } = this;
     if (!room) {
       return;
@@ -640,16 +663,19 @@ class MeadowScene extends Phaser.Scene {
         self.y !== this.targetY ||
         self.grounded !== this.targetGrounded
       ) {
+        coordinates(self);
         this.targetX = self.x;
         this.targetY = self.y;
         this.targetGrounded = self.grounded;
         this.inventory.target(
-          room.state.home || shopAt(self)
+          room.state.home || shopAt(self) || inForest(self)
             ? undefined
             : this.terrain?.target(self)
         );
       }
-      this.follow(self, room.state, time, insideRoom);
+      const local = this.avatar(room.sessionId, true);
+      const view = local.motion.sample(self.x, self.y, time);
+      this.follow(self, view, room.state, time, delta, insideRoom);
       this.combat?.draw(room.state, self, time);
       if (!room.state.home) {
         this.lighting(room.state, nearLamp(self));
@@ -664,19 +690,24 @@ class MeadowScene extends Phaser.Scene {
         room.state.home
       );
       this.atlas?.draw(room.state, self, time);
+      this.eventView?.draw(room.state, self, time);
 
       if (players.size !== this.online) {
         this.online = players.size;
         status.textContent = `${players.size} online`;
       }
-      this.avatar(room.sessionId, true).sync(self, camera, this.placed);
+      local.sync(self, camera, this.placed);
     }
     players.forEach((player, id) => {
       if (
         id !== room.sessionId &&
+        self &&
+        inForest(player) === inForest(self) &&
         (!room.state.home || roomAt(player) === insideRoom)
       ) {
-        this.avatar(id, false).sync(player, camera, this.placed);
+        const other = this.avatar(id, false);
+        other.motion.sample(player.x, player.y, time);
+        other.sync(player, camera, this.placed);
       }
     });
     this.move(room, time);

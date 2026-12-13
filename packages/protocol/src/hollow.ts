@@ -1,4 +1,4 @@
-import { gateX } from "./farm.ts";
+export const gateX = 4376;
 export const HOLLOW = "hollow";
 export const TREASURE = "treasure";
 export const DEPTH = 126 * 16;
@@ -13,7 +13,7 @@ export const CHESTS = [
   { x: 4328, stage: 3, item: "thorn", xp: 60, name: "Bloomthorn" },
 ] as const;
 export type Chest = (typeof CHESTS)[number];
-export const RELICS = ["shell", "thorn"] as const;
+export const RELICS = ["shell", "thorn", "mantle"] as const;
 export function inside(hero: { x: number; y: number }) {
   return hero.y > 119 * 16 && hero.x >= 3840 && hero.x < 4352;
 }

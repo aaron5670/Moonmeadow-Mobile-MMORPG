@@ -5,6 +5,7 @@ import {
   DEPTH,
   ENTRY,
   FLOOR,
+  forest,
   inside,
   MELEE_REACH,
   ROOMS,
@@ -21,6 +22,15 @@ type Hero = InstanceType<typeof Player>;
 export function carve(level: { tiles: string; props: string }) {
   const tiles = level.tiles.split("");
   for (let row = 120; row < DEPTH / TILE; row += 1) {
+    tiles.fill(
+      "c",
+      row * COLUMNS + forest.start / TILE,
+      row * COLUMNS + forest.end / TILE
+    );
+    if (row === DEPTH / TILE - 2) {
+      const shelf = row * COLUMNS + forest.ledge / TILE;
+      tiles.fill("9", shelf - 2, shelf + 2);
+    }
     const start = row * COLUMNS + 240;
     tiles.fill("c", start, start + 32);
     for (const shop of Object.values(shops)) {

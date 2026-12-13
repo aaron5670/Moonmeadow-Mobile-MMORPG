@@ -18,6 +18,7 @@ import {
   FARM,
   FARMED,
   FLOOR,
+  forest,
   GATHER,
   gateX,
   HEAL,
@@ -25,6 +26,7 @@ import {
   INVENTORY,
   JOURNAL,
   JUMP,
+  MOONFALL,
   MOVE,
   PET,
   QUEST,
@@ -37,6 +39,7 @@ import {
   TILE,
   TRADE,
   TRADED,
+  TRAIL,
   WORK,
   WORKED,
   WORLD_WIDTH,
@@ -298,8 +301,9 @@ test("two clients see only server-authoritative movement and departure", {
   assert.ok(resting);
   assert.ok(Math.abs(resting.foxX - position() - 22) < 1);
   const results: string[] = [];
+  const routes: string[] = [];
   for (const client of [first, second]) {
-    client.onMessage<string>(ROUTED, (error) => assert.equal(error, ""));
+    client.onMessage<string>(ROUTED, (error) => routes.push(error));
     client.onMessage<string>(FARMED, (reply) => results.push(reply));
   }
   first.send(FARM, { action: "claim", plot: 1 });
@@ -379,6 +383,34 @@ test("two clients see only server-authoritative movement and departure", {
   assert.equal(observed()?.y, DEPTH);
   assert.equal("gold" in (observed() ?? {}), false);
   assert.equal(bags[1]?.gold, undefined);
+  const trailReplies: string[] = [];
+  first.onMessage<string>(TRAIL, (message) => trailReplies.push(message));
+  first.send(MOONFALL, { action: "build", wood: 99 });
+  first.send(MOONFALL, "claim");
+  await until(() => trailReplies.length === 2);
+  assert.deepEqual(trailReplies, [
+    "Try again in a moment.",
+    "Move closer to the trail marker.",
+  ]);
+  assert.equal(second.state.bridge, 0);
+  await delay(225);
+  first.send(TRADE, { action: "leave" });
+  await until(() => observed()?.x === destination("mira"));
+  assert.deepEqual(routes, ["", "", "", ""]);
+  first.send(ROUTE, "moonstone");
+  await until(() => routes.includes("Discover the waterfall Echo first."));
+  await delay(400);
+  assert.equal(observed()?.x, destination("mira"));
+  first.send(ROUTE, "forest");
+  await until(() => observed()?.x === forest.berries);
+  first.send(MOONFALL, "feed");
+  first.send(MOONFALL, "feed");
+  await until(() => bags[0]?.bond === 1 && trailReplies.length === 4);
+  assert.equal(bags[1]?.bond, undefined);
+  assert.ok(
+    trailReplies.includes("Lumi trusts you. Play together at the waterfall.")
+  );
+  assert.equal("bond" in (observed() ?? {}), false);
   await first.leave();
   await until(() => second.state.players.size === 1);
   assert.equal(second.state.players.has(first.sessionId), false);

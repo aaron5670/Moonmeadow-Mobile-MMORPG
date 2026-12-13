@@ -53,6 +53,7 @@ import type { HomeRecord } from "./home-storage.ts";
 import type { Housing, Journey } from "./housing.ts";
 import { reject, reply, unavailable } from "./housing.ts";
 import { dayTick, followFox } from "./life.ts";
+import type { Moonfall } from "./moonfall.ts";
 import { advance, jump } from "./physics.ts";
 
 interface Resident {
@@ -113,10 +114,15 @@ function unpack(resident: Resident): Journey {
   };
 }
 
-export function homeRoom(housing: Housing) {
+export function homeRoom(housing: Housing, event: Moonfall) {
   return class Homestead extends Room<{ state: WorldState }> {
     override state = new World({
       home: true,
+      bridge: 0,
+      phase: "quiet",
+      starTime: 0,
+      keeper: 0,
+      wave: "",
       lights: 0,
       revision: 0,
       tick: dayTick(Date.now()),
@@ -148,6 +154,7 @@ export function homeRoom(housing: Housing) {
       return housing.authenticate(context.headers).catch(() => false);
     }
     override async onCreate(options: unknown) {
+      event.sync(this.state, Date.now() / 1000);
       const { id } = z.object({ id: z.uuid() }).parse(options);
       await this.setPrivate(true);
       this.record = await housing.store.get(id);
@@ -201,6 +208,7 @@ export function homeRoom(housing: Housing) {
       const now = Date.now();
       this.state.tick = dayTick(now);
       this.state.epoch = Math.floor(now / 1000);
+      event.sync(this.state, now / 1000);
       for (const actor of this.residents.values()) {
         if (!actor.connected) {
           continue;

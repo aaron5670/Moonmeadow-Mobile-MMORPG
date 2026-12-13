@@ -2,6 +2,7 @@ import type { Player } from "@rpg/protocol";
 import { CONTACT_MS, DEPTH, MOONSTEP_MS, ROOMS } from "@rpg/protocol";
 import type Phaser from "phaser";
 import { flash } from "./combat";
+import type { Motion } from "./motion";
 
 type Hero = InstanceType<typeof Player>;
 // Atlas column, planted body offset, hand position relative to feet and gear angle.
@@ -67,7 +68,7 @@ export class Strike {
       i += 1;
     }
   }
-  private release(hero: Hero) {
+  private release(hero: Hero, point: Motion) {
     const { weapon } = hero;
     const key =
       weapon === "oak" || weapon === "lunar" || weapon === "thorn"
@@ -78,8 +79,8 @@ export class Strike {
     this.trail = flash(
       this.scene,
       key,
-      hero.x + 3 * hero.swing,
-      hero.y - lift,
+      point.x + 3 * hero.swing,
+      point.y - lift,
       hero.swing < 0
     );
     this.phase = "released";
@@ -110,7 +111,7 @@ export class Strike {
       this.started = joining ? now - MOONSTEP_MS : now;
     }
   }
-  sync(hero: Hero) {
+  sync(hero: Hero, point: Motion) {
     const { now } = this.scene.time;
     this.observe(hero, now);
     if (!(hero.swing && hero.grounded && hero.hp)) {
@@ -128,11 +129,11 @@ export class Strike {
       this.hide();
     }
     if (this.phase === "ready" && (time >= -60 || hero.impactX)) {
-      this.release(hero);
+      this.release(hero, point);
     }
     // Keep the ribbon on the hand if the final movement patch arrives late.
     if (stepping && this.phase === "released" && this.trail?.active) {
-      this.trail.x = hero.x + 3 * hero.swing;
+      this.trail.x = point.x + 3 * hero.swing;
     }
     if (hero.impactX && this.phase !== "confirmed") {
       this.impact(hero);

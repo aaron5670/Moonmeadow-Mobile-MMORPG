@@ -59,6 +59,13 @@ function interior(
   for (const [index, x] of positions.entries()) {
     const item = decor.slots[index];
     if (item) {
+      if (item === "starbloom" || item === "starlight") {
+        image(x, -15, item === "starbloom" ? "mint" : "amber")
+          .setOrigin(0.5)
+          .setScale(0.47)
+          .setAlpha(0.45)
+          .setBlendMode("ADD");
+      }
       image(x, 0, item);
     }
   }

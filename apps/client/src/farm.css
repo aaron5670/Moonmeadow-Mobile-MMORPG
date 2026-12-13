@@ -299,3 +299,36 @@
     padding: 3px;
   }
 }
+#atlas .trail-map {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px;
+  background: #171933;
+  border-radius: 8px;
+}
+#atlas .trail-map small {
+  width: 25%;
+  color: #99edd5;
+  text-align: center;
+}
+#atlas .trail-map small img {
+  display: block;
+  width: 100%;
+  height: 24px;
+  margin-bottom: 3px;
+}
+#moonfall {
+  color: #b4ffed;
+}
+.trail-notes {
+  padding: 12px;
+  margin-top: 10px;
+  background: #242646;
+  border: 1px solid #6c65a0;
+  border-radius: 9px;
+}
+.trail-notes p {
+  margin: 8px 0;
+}

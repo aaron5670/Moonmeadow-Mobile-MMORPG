@@ -306,7 +306,7 @@ export function scenery(scene: Phaser.Scene) {
     for (const [i, pair] of layers.entries()) {
       const start = x - 320 - ((x * (i === 0 ? 0.12 : 0.35)) % 640);
       for (const [j, image] of pair.entries()) {
-        image.setPosition(Math.round(start) + 640 * j, y - 86 + i * 19);
+        image.setPosition(start + 640 * j, y - 86 + i * 19);
       }
     }
   };

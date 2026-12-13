@@ -19,6 +19,7 @@ for (const source of [
   "cottage",
   "lantern-walk",
   "valley",
+  "forest",
 ]) {
   execFileSync(
     process.execPath,
@@ -38,6 +39,13 @@ for (const name of [
   "guest",
   "cottage",
   "cedar",
+  "whisper",
+  "cascade",
+  "skyshard",
+  "starbloom",
+  "starlight",
+  "warden",
+  "belfry",
   "lagoon",
   "mulberry",
   "planks",
@@ -112,6 +120,19 @@ for (const name of [
 execFileSync(process.execPath, ["art/moonstep.mjs"], { stdio: "inherit" });
 const fx = ".tools/pixelfx";
 for (const [id, palette] of /** @type {const} */ ([
+  [
+    "arcane/star-fall",
+    [
+      "#191744",
+      "#392976",
+      "#6552ca",
+      "#847afe",
+      "#9ecbff",
+      "#84ffea",
+      "#fff4b8",
+      "#ffffff",
+    ],
+  ],
   [
     "pickups/collect-burst",
     [

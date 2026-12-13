@@ -66,6 +66,21 @@ const shell = vest.map((row) =>
 const thorn = sword.map((row) =>
   row.replaceAll("a", "r").replaceAll("y", "o").replaceAll("g", "a")
 );
+const mantle = [
+  "...kkk....kkk...",
+  "..kymgkkkkgmyk..",
+  ".kyppvywwyvppyk.",
+  "kypppvkyykvpppyk",
+  "kkvvvmkyykmvvvkk",
+  "..kvvvmwwmvvvk..",
+  "..kvppkwwkppvk..",
+  "..kvppvmmvppvk..",
+  "..kvppvvvvppvk..",
+  ".kkvppvvvpppvkk.",
+  ".kyvvppvvppvvyk.",
+  ".kyyvvvkkvvvyyk.",
+  ".kkkkkk..kkkkkk.",
+];
 const frames = [
   sword,
   sword.map((row) => row.replaceAll("a", "g").replaceAll("y", "m")),
@@ -80,6 +95,7 @@ const frames = [
   core,
   shell,
   thorn,
+  mantle,
 ];
 sprite(
   "gear",

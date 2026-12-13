@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Inventory } from "./index.ts";
 import { meals, produce } from "./produce.ts";
 
 export const DOOR = "door";
@@ -27,7 +28,18 @@ export const furnishings = [
   "bed",
   "tea",
   "lampstand",
+  "starbloom",
+  "starlight",
 ] as const;
+export function unlocked(item: string, bag: Inventory) {
+  if (item === "starbloom") {
+    return Boolean(bag.lastStar);
+  }
+  if (item === "starlight") {
+    return Boolean(bag.starlight);
+  }
+  return true;
+}
 export const walls = ["Cedar", "Lagoon", "Mulberry"] as const;
 export const floors = ["Honey oak", "Slate", "Rosewood"] as const;
 export const positions = [-80, -44, 36, 68] as const;

@@ -11,6 +11,7 @@ import {
   FLOOR,
   fulfilled,
   guides,
+  inForest,
   landmarks,
   nearby,
   shops,
@@ -22,6 +23,7 @@ import type { Nameplate } from "./avatar";
 import { flash } from "./combat";
 import { fitSign } from "./fields";
 import { facade } from "./interiors";
+import { trailNotes } from "./moonfall";
 
 type Hero = InstanceType<typeof Player>;
 const tales = {
@@ -170,6 +172,7 @@ export function questHud(
   let book = blankJournal();
   let bag: Inventory = {};
   let selected: Villager | undefined;
+  let showTrail = false;
   let hint = false;
   let available = false;
   let range = "";
@@ -260,20 +263,38 @@ export function questHud(
     }
     return cardNode;
   }
-  const render = (error = "") => {
+  const header = (count: number) => {
     const bar = document.createElement("div");
     bar.className = "topline";
-    const count = villagers.filter((id) => book[id] === "done").length;
+
     const title = selected
       ? guides[selected].name
       : `Quest journal · ${count}/3`;
-    bar.append(textNode("h1", title), button("Close", close));
+    bar.append(textNode("h1", title));
+    if (!selected) {
+      bar.append(
+        button(showTrail ? "Quests" : "Moonfall", () => {
+          showTrail = !showTrail;
+          render();
+          dialog.scrollTo(0, 0);
+          dialog.querySelector("button")?.focus();
+        })
+      );
+    }
+    bar.append(button("Close", close));
+    return bar;
+  };
+  const render = (error = "") => {
+    const count = villagers.filter((id) => book[id] === "done").length;
+    const bar = header(count);
     dialog.classList.toggle("overview", !selected);
     dialog.replaceChildren(bar);
     if (error) {
       dialog.append(textNode("p", error));
     }
-    if (selected) {
+    if (showTrail) {
+      dialog.append(trailNotes(bag));
+    } else if (selected) {
       const id = selected;
       if (canTalk(id)) {
         const visit = button(`Enter ${shops[id].title}`, () => {
@@ -310,6 +331,7 @@ export function questHud(
     }
     range = villagers.filter(canTalk).join();
     selected = id && canTalk(id) ? id : undefined;
+    showTrail = !selected && inForest(hero);
     hint = false;
     render();
     if (!dialog?.open) {

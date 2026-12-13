@@ -5,6 +5,7 @@ import type { goodsFromFarm } from "./farm.ts";
 import { Plot } from "./farm.ts";
 import type { RELICS } from "./hollow.ts";
 import type { extras } from "./market.ts";
+import type { discoveries } from "./moonfall.ts";
 import type { INGREDIENTS } from "./progression.ts";
 import { GEAR, trainIntent } from "./progression.ts";
 
@@ -13,10 +14,11 @@ export * from "./farm.ts";
 export * from "./hollow.ts";
 export * from "./homes.ts";
 export * from "./market.ts";
+export * from "./moonfall.ts";
 export * from "./produce.ts";
 export * from "./progression.ts";
 export * from "./quests.ts";
-export const ROOM = "meadow_v19";
+export const ROOM = "meadow_v20";
 export const TILE = 16;
 export const COLUMNS = 512;
 export const ROWS = 128;
@@ -149,6 +151,7 @@ export type Inventory = Partial<
     | (typeof INGREDIENTS)[number]
     | Product
     | (typeof RELICS)[number]
+    | (typeof discoveries)[number]
     | (typeof extras)[number]
     | (typeof goodsFromFarm)[number],
     number
@@ -233,6 +236,11 @@ export const World = schema(
     home: t.boolean(),
     skyline: t.string(),
     epoch: t.uint32(),
+    bridge: t.uint8(),
+    phase: t.string(),
+    starTime: t.uint32(),
+    keeper: t.uint8(),
+    wave: t.string(),
   },
   "World"
 );

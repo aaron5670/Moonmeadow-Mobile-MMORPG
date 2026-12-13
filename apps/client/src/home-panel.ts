@@ -1,12 +1,13 @@
 import type {
   HomeInfo,
   HomeIntent,
+  Inventory,
   Motif,
   Route,
   Visibility,
   WorldState,
 } from "@rpg/protocol";
-import { guides, motifs, season, shops, villagers } from "@rpg/protocol";
+import { guides, motifs, season, shops, spans, villagers } from "@rpg/protocol";
 import { action, display, part, picture } from "./panel-elements";
 
 function routeRow(
@@ -52,6 +53,8 @@ type Send = (intent: HomeIntent) => void;
 export function mapView(
   state: WorldState,
   info: HomeInfo,
+  bag: Inventory,
+  forest: boolean,
   go: (route: Route) => void,
   begin: () => void,
   browse: () => void,
@@ -62,8 +65,14 @@ export function mapView(
   const farms = part("section", "");
   const town = part("section", "");
   const weather = season(state.epoch);
-  farms.append(part("h2", "Homesteads"));
-  if (info.visibility) {
+  farms.append(part("h2", forest ? "Forest paths" : "Homesteads"));
+  if (forest) {
+    farms.append(
+      routeRow("sprout", "Return to Moonmeadow", "Leave the forest", () =>
+        go("meadow")
+      )
+    );
+  } else if (info.visibility) {
     farms.append(
       routeRow(
         "cottage",
@@ -82,12 +91,21 @@ export function mapView(
       )
     );
   }
+  if (!forest) {
+    farms.append(
+      routeRow(
+        "walk-lantern",
+        "Visit homes",
+        "Find a player or browse",
+        browse
+      ),
+      part("h2", "Eastern trail"),
+      routeRow("sprout", "Moonmeadow", "Trail sign · Survey stones", () =>
+        go("meadow")
+      )
+    );
+  }
   farms.append(
-    routeRow("walk-lantern", "Visit homes", "Find a player or browse", browse),
-    part("h2", "Eastern trail"),
-    routeRow("sprout", "Moonmeadow", "Trail sign · Survey stones", () =>
-      go("meadow")
-    ),
     routeRow("spire", "Crystal Hollow", "Dungeon entrance", () => go("hollow"))
   );
   town.append(
@@ -103,6 +121,39 @@ export function mapView(
       )
     );
   }
+  const expedition = part("section", "");
+  expedition.className = "expedition";
+  const hint =
+    state.bridge < spans
+      ? `Cedar bridge · ${state.bridge}/${spans} spans`
+      : "Cedar bridge · Open";
+  expedition.append(
+    part("h2", "The First Moonfall"),
+    routeRow("skyshard", "Whispering Forest", hint, () => go("forest"))
+  );
+  if (bag.echo) {
+    expedition.append(
+      routeRow("belfry", "Bell Moonstone", "Travel straight to the ruins", () =>
+        go("moonstone")
+      )
+    );
+  }
+  const trail = part("div", "");
+  trail.className = "trail-map";
+  for (const [key, name, known] of [
+    ["cherry", "Berries", true],
+    ["cascade", "Falls", bag.bond && bag.bond >= 2],
+    ["belfry", "Bell", bag.echo || bag.lastStar],
+    ["starbloom", "Impact", bag.lastStar],
+  ] as const) {
+    const mark = part("small", known ? name : "?");
+    if (known) {
+      mark.prepend(picture(key));
+    }
+    trail.append(mark);
+  }
+  expedition.append(trail);
+  farms.append(expedition);
   panel.append(farms, town);
   return panel;
 }

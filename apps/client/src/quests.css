@@ -77,3 +77,11 @@
     margin: 0;
   }
 }
+@media (max-width: 500px) {
+  #quests.overview .topline {
+    gap: 5px;
+  }
+  #quests.overview h1 {
+    font-size: 15px;
+  }
+}

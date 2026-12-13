@@ -2,8 +2,10 @@ import type { Player, WorldState } from "@rpg/protocol";
 import {
   COLUMNS,
   DAY_MS,
+  forest,
   Habitat,
   HOME_WIDTH,
+  inForest,
   TILE,
   WORLD_WIDTH,
 } from "@rpg/protocol";
@@ -67,12 +69,20 @@ export function followFox(
   terrain: Terrain,
   dt: number,
   previousX: number,
-  width: number = WORLD_WIDTH
+  width: number = WORLD_WIDTH,
+  bond = 0
 ) {
-  const side = player.left ? 1 : -1;
+  const guide =
+    bond === 2 &&
+    inForest(player) &&
+    player.x > forest.falls - 35 &&
+    player.x < forest.ledge;
+  const side = player.left && !guide ? 1 : -1;
   // The garden beds sit just outside the path on either side of the owner.
   const gap = width === HOME_WIDTH ? 13 : 22;
-  let target = player.x + side * gap;
+  let target = guide
+    ? Math.min(forest.ledge, player.x + 32)
+    : player.x + side * gap;
   if (
     !open(terrain, target, player.y) ||
     (player.grounded && !supported(terrain, target, player.y))

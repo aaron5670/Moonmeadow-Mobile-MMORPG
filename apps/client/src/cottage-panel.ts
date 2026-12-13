@@ -8,6 +8,7 @@ import {
   positions,
   roomNames,
   storable,
+  unlocked,
   walls,
 } from "@rpg/protocol";
 import { floorKeys, wallKeys } from "./cottage";
@@ -180,7 +181,7 @@ function storage(
 }
 function arrange(
   panel: HTMLElement,
-  { selection, room, revision, render, send }: Context,
+  { selection, room, revision, render, send, bag }: Context,
   decor: Layout[number]
 ) {
   panel.append(
@@ -210,6 +211,9 @@ function arrange(
   const set = (item: Layout[number]["slots"][number]) =>
     send({ action: "arrange", room, revision, slot, item });
   for (const item of furnishings) {
+    if (!unlocked(item, bag)) {
+      continue;
+    }
     const button = action(
       item === "tea" ? "Tea table" : display(item),
       () => set(item),

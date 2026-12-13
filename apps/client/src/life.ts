@@ -84,7 +84,10 @@ export function livingWorld(scene: Phaser.Scene) {
   const sources = lights(scene);
   const visitors: Image[] = [];
   const motes = Array.from({ length: 42 }, (_, i) =>
-    scene.add.image(0, 0, "dust").setDepth(i % 3 ? 0.3 : 2.8)
+    scene.add
+      .image(0, 0, "dust")
+      .setDepth(i % 3 ? 0.3 : 2.8)
+      .setScale(i % 2 ? 0.5 : 1)
   );
   let lastTick = -1;
   let received = 0;
@@ -136,20 +139,35 @@ export function livingWorld(scene: Phaser.Scene) {
   function update(world: WorldState, x: number, y: number, time: number) {
     sources.update(x, y, time, brightness);
     wildlife(world, x, y);
+    const camera = scene.cameras.main;
+    const halfWidth = camera.width / (2 * camera.zoom) + 3;
+    const halfHeight = camera.height / (2 * camera.zoom) + 3;
     for (let i = 0; i < motes.length; i += 1) {
       const mote = motes[i];
       if (!mote) {
         continue;
       }
       const firefly = i % 2 === 0;
+      const baseY = FLOOR - ((i * 47) % 144) - 9;
+      if (
+        Math.abs(y - baseY) > halfHeight + 7 ||
+        (firefly && brightness === 1)
+      ) {
+        mote.setVisible(false);
+        continue;
+      }
       const angle = seconds * (firefly ? 1.4 : 0.6) + i * 2.7;
       const px =
         x + ((i * 137 + Math.sin(angle) * 9 - (x % 460) + 920) % 460) - 230;
-      const py = FLOOR - ((i * 47) % 144) - 9 + Math.cos(angle * 0.7) * 7;
+      if (Math.abs(px - x) > halfWidth) {
+        mote.setVisible(false);
+        continue;
+      }
+      const py = baseY + Math.cos(angle * 0.7) * 7;
       const pulse = 0.55 + 0.45 * Math.sin(angle * 1.7);
       mote
+        .setVisible(true)
         .setPosition(Math.round(px), Math.round(py))
-        .setScale(firefly ? 1 : 0.5)
         .setAlpha(pulse * (firefly ? 1 - brightness : 0.55));
     }
   }

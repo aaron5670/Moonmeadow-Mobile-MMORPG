@@ -1,6 +1,6 @@
 # Moonmeadow play guide
 
-[Run the game locally](../README.md#run-locally) · [Controls](#controls) · [Farming](#farming-and-homesteads) · [Shops](#village-shops) · [Quests](#village-quests) · [Crystal Hollow](#crystal-hollow)
+[Run the game locally](../README.md#run-locally) · [Controls](#controls) · [Farming](#farming-and-homesteads) · [Shops](#village-shops) · [Quests](#village-quests) · [Crystal Hollow](#crystal-hollow) · [The First Moonfall](#the-first-moonfall)
 
 Moonmeadow is the first playable multiplayer region in this mobile pixel RPG. The game runs in English on all devices. To play together, open two different browser profiles. With PostgreSQL, a second tab in the same profile takes over the existing guest session.
 
@@ -111,3 +111,15 @@ Travel to **Crystal Hollow** east of spawn (X 4376). At the stone arch, tap **Cr
 Shardback shows when to jump. Elder Bloom combines both attacks and speeds up at half health. Move out of the tall red area to escape roots. For a low red shockwave, wait for **Jump now!** before jumping. Attack from the ground between warnings.
 
 The final chest awards 60 XP and Bloomthorn, a blade with 8 base damage. Each guest can collect each chest once. Choose **Return home** at the entrance or far end. Players in the same room share the fight. Encounters reset after 30 seconds without a living player in the dungeon or when the room closes. Fresh sessions resume from the last checkpoint outside.
+
+## The First Moonfall
+
+Choose **Map → Whispering Forest** from the surface. Tap the nearby action or press **R**. You can finish alone or with friends. Bring a weapon if you have one.
+
+1. **Meet Lumi at the berry bush.** Share berries, then head right. The Moonfall page in your journal (**Q**) shows your bond with Lumi and the clues you’ve found.
+2. **Rebuild the cedar bridge.** Salvage one beam at a time from the fallen logs to the west or use wood from your backpack. Use **Build bridge** at the near post. Each of the three spans stays in place for everyone. If the bridge is open, cross it.
+3. **Listen for an Echo.** Play with Lumi at the waterfall. Follow the fox east and jump onto the teal ledge. Listen to the Echo for a moon shard and a permanent **Bell Moonstone** shortcut on your map.
+4. **Ring the star bell.** Everyone on the server sees the Moonfall. The Starwarden appears after the shower. Attack from close range and jump at **Jump now!** to dodge the shockwave. Heal between attacks. The guardian has 22 HP and retreats after two minutes if undefeated. You can ring the bell again after a retreat.
+5. **Collect the fragment.** After a victory, everyone has three minutes to reach the crystal east of the bell, including late arrivals. Claim once per event for 15 gold, a moon shard and permanent access to the Starwarden mantle and Starbloom. The bell becomes available again when the glow fades.
+
+Equip the mantle in **Backpack → Gear** for 10 defense. Bring two moon shards to the bell and choose **Craft Starlight**. To display the lamp and Starbloom, choose **Map → Return to Moonmeadow**, visit your homestead and open **Furniture** inside your cottage. Visitors can see both pieces.

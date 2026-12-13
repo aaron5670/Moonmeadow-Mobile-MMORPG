@@ -26,6 +26,7 @@ interface Builder {
 }
 interface Change {
   bag: Inventory;
+  bridge?: number;
   placed?: Structure;
   removed?: number;
 }
@@ -93,6 +94,11 @@ async function updateWorld(
   owner: string,
   result: Change
 ) {
+  if (result.bridge !== undefined) {
+    const rows =
+      await tx`update ${tx(`${schema}.worlds`)} set bridge=bridge+1 where id='maanweide' and bridge=${result.bridge} and bridge<3 returning bridge`;
+    return rows.length === 1;
+  }
   const table = tx(`${schema}.buildings`);
   if (result.placed) {
     const rows =
