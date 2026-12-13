@@ -51,6 +51,6 @@ ssh -fNT -M -S ~/.ssh/moonfall_dev_tunnel \
   -L 127.0.0.1:15432:127.0.0.1:15432 moonfall-tunnel@31.220.88.217
 ```
 
-Zet `DATABASE_URL` in het genegeerde `apps/server/.env.local` volgens [het voorbeeld](../apps/server/.env.example). Gebruik lokaal `127.0.0.1:15432` als host en poort. `pnpm dev` initialiseert het schema moonfall in een transactie en meldt `PostgreSQL world loaded`. Bij een ontbrekende verbinding of onbekende kaartversie stopt de server. Alleen de lokale testomgeving kan expliciet in geheugen draaien.
+Zet `DATABASE_URL` in het genegeerde `apps/server/.env.local` volgens [het voorbeeld](../apps/server/.env.example). Gebruik voor deze tunnel `127.0.0.1:15432` als host en poort. Een geëxporteerde URL heeft voorrang. Controleer de bestemming, want `pnpm dev` initialiseert het schema moonfall in een transactie en schrijft direct in de gekozen database. Bij succes verschijnt `PostgreSQL world loaded`. Bij een ontbrekende verbinding of onbekende kaartversie stopt de server. Zonder `DATABASE_URL` start `pnpm dev` lokaal met een tijdelijke wereld in het geheugen.
 
 Je kunt de tunnelstatus controleren met `ssh -S ~/.ssh/moonfall_dev_tunnel -O check moonfall-tunnel@31.220.88.217` en de tunnel sluiten met `-O exit`.

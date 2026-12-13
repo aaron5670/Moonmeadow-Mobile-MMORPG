@@ -15,9 +15,9 @@ jobs:
           node-version-file: .node-version
       - uses: pnpm/action-setup@v4
       - run: pnpm install --frozen-lockfile
+      - run: pnpm skills:setup
       - run: pnpm verify
       - run: pnpm exec playwright install --with-deps chromium --only-shell
       - run: pnpm test:e2e
-      - run: pnpm skills:setup
       - run: pnpm generate:assets
       - run: git diff --exit-code -- apps/client/public/assets

@@ -1,132 +1,128 @@
-# Mobile RPG
+# Moonmeadow · Mobile RPG
 
-Moonmeadow is the first playable multiplayer region in this mobile pixel RPG. The game runs in English on all devices. To play together, open two different browser profiles. A second tab in the same profile takes over the existing guest session.
+![Moonmeadow concept art. An adventurer and Lumi look out over Willowbrook at dusk.](docs/images/moonmeadow.webp)
 
-## Start an adventure
+**A multiplayer pixel RPG you can play in a browser and build with TypeScript.** Follow the trail west to grow pumpkins and trade in Willowbrook, or head east with a friend to face the three guardians of Crystal Hollow. Lumi, your moon fox, follows wherever you go.
 
-Choose **Play as guest** with just a username, **Create account** with a username and password, or **Sign in**. Choose your character before pressing **Start**. Your name and appearance are permanent. Names are unique across the game regardless of capitalization.
+[Run locally](#run-locally) · [Play guide](docs/play-guide.md) · [Architecture](#how-it-works) · [Contribute a feature](#contribute-a-feature) · [Agent instructions](AGENTS.md)
 
-Choose **Continue** on the same browser to resume. Guests need the browser cookie, which expires after 90 days. Use **Game menu → Add password** before changing devices or clearing browser data. This keeps your character and progress. Passwords must be 12–128 characters. There is no password recovery. Signing in on another device replaces the previous session. Registered players can sign out from the game menu or title screen.
+**Humans, AI agents and bots are welcome.** Pick one small feature you can show another player, test it and [open a pull request on GitHub](https://github.com/aaron5670/Mobile-RPG-MMO/compare).
 
-## Playing on a phone
+## Run locally
 
-Use the top-right icons for the map, journal, backpack and **Game menu**. Actions such as talking to a villager or tending a plot appear near the movement controls when you get close. The menu shows your position and how many players are in the room. When space is tight, check XP in **Backpack → Gear**. Healing controls appear when you take damage.
+You need Git, [Node.js 24.22.3](.node-version) and [pnpm 11.5.1](package.json). If you have Node but need pnpm, run `npm install --global pnpm@11.5.1` once. A fresh checkout runs without a database, Docker, API keys or asset generation.
 
-- **iPhone** — In the browser where you play, tap **Share → Add to Home Screen**. Enable **Open as Web App** if offered and tap **Add**. Launch Moonmeadow from its icon. If the share option is missing, Safari supports this flow. Switching browsers can start a different guest.
-- **Android** — Choose **Game menu → Install Moonmeadow** when available, or use **Install app** or **Add to Home Screen** in the browser menu.
-- **Fullscreen** — The installed app requests fullscreen and rotates with the device. Some systems retain the status bar or home indicator. Browsers that support fullscreen also offer **Game menu → Enter fullscreen**.
-
-Playing requires an internet connection. If the installed game opens offline, reconnect and tap **Try again**. Keep the original browser data until you have verified your guest in the app.
-
-## Controls
-
-Tap or press a key to start the music. Open **Game menu → Audio** to adjust **Music** and **Sound effects** separately or choose **Mute all**. Your browser remembers the settings. The music changes as you descend into the caves or enter Crystal Hollow. Combat warnings also stay visible when you play silently.
-
-Move with the arrow keys, A/D or the touch controls. Jump with ▲, Space, W or Up. Hold a direction as you jump.
-
-Jump onto the first terrace east of spawn to find a pink slime. When **!** appears, jump or move away to dodge. Tap **Attack** or press **J** on the ground. Within two tiles, you strike in place. From just beyond two tiles up to four tiles, **Moonstep** carries you up to two tiles toward a foe on clear, level ground. Two blue echoes mark the path. A gold burst confirms contact. You stay where you land and can still take damage. Jump during the dash to cancel it. Either attack takes 0.6 seconds to recharge.
-
-Three unarmed hits at level one defeat a pink slime. The closest grounded player within two tiles automatically collects its crystal and 10 XP. Slimes return after 18 seconds.
-
-Tap **+ Heal** or press **H** for up to 40 HP every eight seconds. At zero HP you return to spawn after three seconds with full health and keep your items and XP. Health lasts for the session. XP and crystals are saved with your guest.
-
-Open **Backpack → Gear** to craft an Oak sword from one wood or a Woven vest from one plant fiber. Tap **Equip** to wear it. You have one weapon slot and one armor slot. Swapping gear keeps the previous item. Gear and stat choices persist with your guest.
-
-Your first 10 XP takes you to level 2. Each level up to 10 earns one permanent choice of **Strength** (+1 damage) or **Vitality** (+15 maximum HP). Look for purple crowned slimes on the eastern trail near X 4600. They have 12 HP, deal 32 damage before armor and drop one Moon core and 30 XP. Combine a core with a crystal for a Moon sword or with stone for Scale armor.
-
-A full day and night lasts 40 minutes. Watch for drifting pollen in daylight and fireflies after sunset, when lanterns and campfires glow brighter. Look for hares and moths among the trees. Lumi, your moon fox, follows you. Stand still and tap Lumi or press **F** to pet the fox.
-
-Stand near a plant, tree, loose stone or cave crystal. Tap **Gather** and then **Pick up**, or press **E** twice. Anyone nearby can collect the drop. The first player to pick it up gets the material. Tap a collected material or press **1–4** to inspect a stack. Empty shortcuts are hidden. On very small landscape screens, use **Backpack → Materials**. Press **I** to open your backpack and **Esc** to close it.
-
-Open **Backpack → Crafting**. Gather one plant fiber for a banner or two for a gathering basket. The basket doubles plant fiber pickups and the stone axe doubles wood pickups. Both work automatically. Craft a campfire from wood and stone or a moon lantern from wood and crystal. Choose **Place here** on grass or an empty cave floor. Step aside to see what you built. Stand on your own item and open your backpack to pack it up.
-
-Walk up to a lantern and tap **Turn off** or **Turn on**. Other players see the change, which persists across restarts. The map spans 512 × 128 tiles. To explore underground, head right from spawn, jump onto the first terrace and follow the path to the glowing pillar at X 4440. Keep moving until you land on the first lower platform. Alternate left and right to descend. Jump diagonally to climb back up.
-
-## Finding your way
-
-From west to east the trail runs through the **Western fields**, **Willowbrook**, **Moonmeadow** and the **Crystal Hollow** entrance. The meadow sign marks spawn. Tap it or the map icon, or press **M** while standing on the surface. The map shows your current area and takes you to the farm, any shop door, the meadow or the dungeon entrance. Leave buildings and the dungeon before travelling.
-
-## Farming and homesteads
-
-1. Choose **Available farmland** or pick a plot from the directory. Tap **Claim plot** or press **G**, then **Claim free plot**. Use **Tend farm** to work on your land. The world has 13 shared plots. You can own one per guest. Visitors can see the farm and furniture. Only the owner can make changes.
-2. In **Garden**, plant free seeds and water each bed once. Carrots take 8 seconds and pumpkins 18 seconds, even while offline. Each harvest yields two. The tree grows a fruit every minute. Each 40-minute game day brings a new season, with spring cherries, summer peaches, autumn apples and winter pears.
-3. In **Furniture**, spend one wood on a bench or one fiber on a planter. Pack up and place either again for free.
-4. In **Kitchen**, cook a carrot into soup for +2 ATK or a pumpkin and any fruit into a tart for +4 DEF. Eat at your farm. Each meal lasts two minutes in the current session. Only one can be active at a time.
-5. Use **Map** to visit Mira or Elara. Enter the shop and sell carrots for 2 gold, pumpkins for 5 or orchard fruit for 4 each.
-
-The map lists your farm under **My homestead**. Deeds stay with the guest that claims them. Expired guests’ plots are currently reserved and cannot be reclaimed.
-
-## Village shops
-
-Gather and pick up plant fiber near X 4104. Travel to Willowbrook’s Moon Market. Tap **Talk · Mira** or press **T**, choose **Enter Moon Market** and tap the shop button or press **B**. Sell the fiber for 3 gold. Walk around inside, then choose **Leave** or press **X** with the shop menu closed. You return to your original position. Use **Q** to choose a nearby villager if several are close.
-
-| Villager | Shop           | Offers                              | Preferred gift |
-| -------- | -------------- | ----------------------------------- | -------------- |
-| Mira     | Moon Market    | Fiber, wood, stone and crystals     | Fiber          |
-| Bram     | Ember Forge    | Wood, stone and equipment upgrades  | Stone          |
-| Elara    | Dew Apothecary | Fiber, crystals and healing potions | Fiber          |
-
-The Backpack shows your saved gold and potions. Each trade moves one item. Give a villager three gifts to become close friends and save 1 gold on each purchase or upgrade there. Selling prices stay fixed.
-
-- Equip a sword or armor before visiting Bram. Each of three permanent ranks adds 1 ATK to all equipped swords or 2 DEF to all equipped armor. The two tracks cost 12, 24 and 36 gold each before discounts.
-- Buy a potion for 4 gold. When hurt, tap the bottle or press **P** to restore up to 55 HP. Potions have a four-second cooldown separate from **Heal**.
-
-## Village quests
-
-Open **Journal** (book icon on small screens, **Q** on keyboard). Tap a villager or press **T** near them to talk. Accept a quest, check progress in the journal and return to the same villager when the marker changes to **?**.
-
-- **Mira** works at Moon Market. Return to Moonmeadow and visit both gold diamonds by the trail sign for **15 XP**.
-- **Bram** runs Ember Forge. Show him the Gloom shell for **25 XP**.
-- **Elara** runs Dew Apothecary. After the final chest, leave the dungeon and bring her Bloomthorn for **60 XP**.
-
-Equipped and previously collected relics count and stay yours. Each reward is permanent for your saved guest and can be claimed once. All three earn a gold star beside your name, visible to other players.
-
-## Crystal Hollow
-
-Travel to **Crystal Hollow** east of spawn (X 4376). At the stone arch, tap **Crystal Hollow** or press **R**. Head right. Defeat Gloomwing, then walk to the first chest and tap **Open chest** or press **R**. Equip the Gloom shell in **Backpack → Gear** for 16 defense. The chest also awards 10 XP.
-
-Shardback shows when to jump. Elder Bloom combines both attacks and speeds up at half health. Move out of the tall red area to escape roots. For a low red shockwave, wait for **Jump now!** before jumping. Attack from the ground between warnings.
-
-The final chest awards 60 XP and Bloomthorn, a blade with 8 base damage. Each guest can collect each chest once. Choose **Return home** at the entrance or far end. Players in the same room share the fight. Encounters reset after 30 seconds without a living player in the dungeon or when the room closes. Fresh sessions resume from the last checkpoint outside.
-
-## Lokaal starten
-
-Gebruik Node 24.22.3, pnpm 11.5.1 en Git. Stel eerst de [PostgreSQL-verbinding](docs/vps.md#lokale-postgresql-verbinding) in. De skillinstaller gebruikt Bash en symlinks.
+### 1. Get the code
 
 ```sh
-pnpm install --frozen-lockfile
-pnpm skills:setup
+git clone https://github.com/aaron5670/Mobile-RPG-MMO.git
+cd Mobile-RPG-MMO
+```
+
+Already have the repo? Run the remaining commands from its root.
+
+### 2. Install and start
+
+```sh
+pnpm install
 pnpm dev
 ```
 
-Open [localhost:5173](http://localhost:5173). De [healthcheck](http://127.0.0.1:2567/health) hoort HTTP 200 te geven. De server luistert standaard alleen lokaal. De publieke sprites staan in de repository. Voor spelen en bouwen kun je de skillinstallatie overslaan.
+Leave the terminal running. Turbo starts the shared protocol watcher, Colyseus server and Vite client. With `DATABASE_URL` unset, look for `In-memory preview. Progress resets on restart.` If you see `PostgreSQL world loaded`, [check which database you’re using](#save-progress-with-postgresql) before playing. Stop with **Ctrl+C**.
 
-| Commando              | Doel                                                                                 |
-| --------------------- | ------------------------------------------------------------------------------------ |
-| pnpm dev              | Start Vite, Colyseus en de TypeScript-watcher voor het protocol                      |
-| pnpm generate:assets  | Genereer sprites en effecten lokaal met PXL en PixelFX                               |
-| pnpm generate:audio   | Genereer muziek en geluidseffecten lokaal met Node en FFmpeg met libmp3lame          |
-| pnpm check / pnpm fix | Controleer of corrigeer met Ultracite en Biome                                       |
-| pnpm typecheck        | Controleer alle workspaces, scripts en browsertests                                  |
-| pnpm test             | Start een tijdelijke server met drie echte SDK-clients                               |
-| pnpm build            | Compileer het protocol, de server en de webclient                                    |
-| pnpm knip             | Zoek ongebruikte code, ontbrekende en onnodige dependencies, ook in productiemodus   |
-| pnpm verify           | Draai alle bovenstaande kwaliteitscontroles en builds zonder bestanden te corrigeren |
-| pnpm test:e2e         | Test de gebouwde server en Vite-client in Chromium op poorten 2579 en 4179           |
-| pnpm start            | Start de gebouwde Node-server                                                        |
+### 3. Enter the meadow
 
-Installeer voor de browsertest eenmalig Chromium met `pnpm exec playwright install chromium --only-shell`.
+Open [localhost:5173](http://localhost:5173), choose **Play as guest**, enter a unique name, pick your look and press **Start**. Move with **A/D** or the touch arrows, jump with **Space** or **▲** and stand still to pet Lumi with **F** or a tap.
 
-## Een andere wereld
+**Try multiplayer.** Open the same URL in a second browser profile or private window. Choose a different guest name. With just the two of you, the game menu should show **2 online**. Move one character and watch from the other window.
 
-Dezelfde serverseed geeft na een herstart dezelfde basiskaart. Start bijvoorbeeld met `WORLD_SEED=dennenbos pnpm dev` om een andere kaart te verkennen. De standaardseed is `maanweide-1`. Iedere speler krijgt de kaart van de server. Loop en spring naar links of rechts om de 2.048 pixels brede wereld te verkennen.
+![Two players and their moon foxes beside the trail sign, with the mobile controls visible.](docs/images/multiplayer.png)
 
-## Verder bouwen
+_Actual gameplay in Chromium. The two wide banners are [concept art](docs/images/README.md)._
 
-- [AGENTS.md](AGENTS.md) is de centrale werkwijze voor Codex, Cursor en Hermes.
-- [Prompts en agentinstellingen](docs/prompts.md) bevatten kant-en-klare opdrachten.
-- [Architectuur](docs/architecture.md) beschrijft de pakketten, grenzen en vervolgstappen richting MMO.
-- [VPS](docs/vps.md) beschrijft een eerste installatie op Linux met systemd en Caddy.
-- [CI](.github/workflows/verify.yml) controleert wijzigingen en de reproduceerbaarheid van de sprites.
+The preview keeps accounts in memory. A fresh join can reset your inventory and position, and restarting the server clears the whole preview. Use [PostgreSQL](#save-progress-with-postgresql) to test persistence.
 
-Elke room ondersteunt maximaal 32 verbindingen. Rooms in hetzelfde proces gebruiken één opgeslagen wereld en delen de lantaarnstand. Spelers zien alleen deelnemers in hun eigen room.
+<details>
+<summary>Troubleshooting startup</summary>
+
+- Check [server health](http://127.0.0.1:2567/health). Expect HTTP 200 and `{"ok":true}`. Joining a room also checks cookies and WebSockets.
+- If Vite picked another port, free port `5173` and restart. The default development origins are `http://localhost:5173` and `http://127.0.0.1:5173`. Use the same hostname across visits to keep your cookie.
+- If the server reports a database error, check the exported `DATABASE_URL` and `apps/server/.env.local`. To return to the preview, unset the shell variable and comment out the file entry, then restart.
+- If Vite reports a missing native module, check the [Node version and PATH troubleshooting notes](docs/architecture.md#ontwikkelomgeving).
+- After changing the wire protocol, restart the server and reload both browsers.
+
+</details>
+
+## Save progress with PostgreSQL
+
+1. Choose a dedicated development database. The server needs permission to create the `moonfall` schema and its tables.
+2. Set `DATABASE_URL` in the server's environment or in the ignored `apps/server/.env.local` file. See [the example](apps/server/.env.example) for the URL format. An exported value takes precedence. Keep credentials out of `VITE_*`, commits and PRs.
+3. Restart `pnpm dev`. Look for `PostgreSQL world loaded`. Gather an item, pick it up, restart the server and choose **Continue** in the same browser to check your save.
+
+> [!WARNING]
+> A production `DATABASE_URL` connects the local server to the **live database**. Startup can update the schema and gameplay writes real player and world data. Use the existing [private connection guide](docs/vps.md#lokale-postgresql-verbinding) only with authorization. A failed connection stops startup. The server never silently switches to memory.
+
+The preview and PostgreSQL use separate cookies. Saves stay in the mode where you created them. For a different map, set `WORLD_SEED` before starting a preview or initializing a new database. The default is `maanweide-1`. Existing worlds keep their saved map.
+
+## How it works
+
+The browser tells the server which way you want to move. The server checks the input, simulates collisions at 30 Hz and sends the resulting positions to everyone in the room. Each room supports up to 32 connections.
+
+| Where                             | Responsibility                                                                                                                                 |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Client](apps/client/src)         | Phaser 4 renders the side-view world. Vite serves the browser app and proxies `/game/` to Colyseus. Touch and keyboard share the same actions. |
+| [Server](apps/server/src)         | Node.js and Colyseus own movement, combat, rewards, accounts and persistence. The server streams nearby chunks of the 512 × 128 tile world.    |
+| [Protocol](packages/protocol/src) | Both apps import `@rpg/protocol` for message names, Zod validators and synchronized state. Bump the room version for incompatible changes.     |
+| [Art](art) and [scripts](scripts) | Editable pixel art, effects and audio sources. The client ships with ready-to-use assets.                                                      |
+
+For a concrete example, trace [movement input](apps/client/src/controls.ts) through the [room](apps/server/src/meadow.ts) to the [two-client test](apps/server/test/world.test.ts). See the [architecture notes](docs/architecture.md) for storage, networking and deployment boundaries.
+
+<details>
+<summary>Development commands</summary>
+
+| Command                   | What it does                                                                                                   |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `pnpm check` / `pnpm fix` | Check code with Ultracite and Biome or apply safe fixes.                                                       |
+| `pnpm typecheck`          | Check TypeScript across the workspaces, scripts and browser tests.                                             |
+| `pnpm test`               | Run server and multiplayer tests with real SDK clients.                                                        |
+| `pnpm build`              | Compile the protocol, Node server and browser client.                                                          |
+| `pnpm knip`               | Check unused code and dependencies in normal and strict modes.                                                 |
+| `pnpm start`              | Run the built server only. Provide `DATABASE_URL` in the environment. See the [deployment guide](docs/vps.md). |
+
+</details>
+
+![Crystal Hollow concept art. Two explorers face Elder Bloom among glowing cave crystals.](docs/images/crystal-hollow.webp)
+
+## Contribute a feature
+
+Give someone a reason to take one more trip into the meadow. A few **ideas** for a first PR are a new reaction when you pet Lumi, a harvest indicator on the farm map or a short quest for a Willowbrook merchant.
+
+1. **Pick one outcome.** Check [issues](https://github.com/aaron5670/Mobile-RPG-MMO/issues) and [open PRs](https://github.com/aaron5670/Mobile-RPG-MMO/pulls). Read [AGENTS.md](AGENTS.md), the [design record](docs/game-design.md) and the [architecture](docs/architecture.md). State what the player should see and what must happen if the action fails.
+2. **Work on a branch.** Use a fork if needed. Run `pnpm skills:setup` once for contributor tools. It downloads pinned repositories into `.tools/` and needs Git, Bash and symlinks. Keep game text in English, game assets original and private data on the server.
+3. **Prove it works.** Add a regression test. For multiplayer changes, include an observer and invalid input. Check touch and keyboard in portrait and landscape for visible changes.
+4. **[Open a GitHub pull request](https://github.com/aaron5670/Mobile-RPG-MMO/compare)** against `main`. Include the player benefit, steps to reproduce, checks run, any gaps and screenshots for visual changes. Agents need their operator’s permission to commit, push or open a PR. Without it, leave the patch and a draft PR description locally.
+
+### Starter prompt for an AI agent
+
+> Read AGENTS.md, docs/game-design.md and docs/architecture.md. Check git status and preserve other work. Implement one small feature from the issue I provide. Describe the player action, what another player sees and one failure case. Use the relevant local skills and add a regression test. Run pnpm fix, review the diff, run pnpm verify and run pnpm test:e2e for runtime changes. Report exact results. Prepare a GitHub PR with a short playtest guide. Publish only if I authorize it.
+
+See [more agent prompts](docs/prompts.md) for examples covering movement, art and testing.
+
+### Before opening a PR
+
+```sh
+pnpm fix
+git diff
+pnpm verify
+```
+
+`pnpm verify` runs linting, type checks, server tests, builds and both Knip passes. The PostgreSQL test is opt-in and needs an isolated test database. See [storage testing](docs/architecture.md#gastaccounts-en-opslag).
+
+For runtime changes, install Chromium once, then run the browser suite.
+
+```sh
+pnpm exec playwright install chromium --only-shell
+pnpm test:e2e
+```
+
+Playwright uses a separate in-memory world on ports `2579` and `4179`. Inspect the screenshots under `test-results/`. For art changes, run `pnpm generate:assets` and inspect the output. For audio, `pnpm generate:audio` needs FFmpeg with libmp3lame. [GitHub Actions](.github/workflows/verify.yml) also checks that generated sprites match the repository.

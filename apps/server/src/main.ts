@@ -14,7 +14,11 @@ const config = z
   .parse(process.env);
 
 async function start() {
-  const preview = previewMode(process.env, config.HOST, process.argv.includes("--dev"));
+  const preview = previewMode(
+    process.env,
+    config.HOST,
+    process.argv.includes("--dev")
+  );
   if (preview) {
     await createGameServer(undefined, previewAccounts(preview)).listen(
       config.PORT,

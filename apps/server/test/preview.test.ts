@@ -34,7 +34,8 @@ test("development accepts Vite origins and keeps preview guests separate from sa
   const joined = await auth.start(headers, { action: "guest", look });
   assert.equal(joined.status, 201);
   const cookie = joined.headers.get("set-cookie")?.split(";")[0];
-  assert.ok(cookie && cookie.startsWith("moonfall_preview="));
+  assert.ok(cookie);
+  assert.ok(cookie.startsWith("moonfall_preview="));
   headers.set("cookie", cookie);
   assert.deepEqual((await auth.current(headers))?.look, look);
   assert.equal(await previewAccounts("dev").current(headers), undefined);

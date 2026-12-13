@@ -85,6 +85,8 @@ This is the design interview for an original, mobile-first, side-view pixel RPG 
 
 **Decision C.** Combine freeform construction, protected personal homes, player businesses, dynamic NPCs and community projects in living settlements.
 
+**Housing follow-up, 13 December 2026.** Every player should be able to have a home even when all 13 meadow plots are taken. Let owners choose Public or Private, with Public selected by default. See the [personal homestead proposal](housing-plan.md) for separate maps, visits and the transition from existing farms.
+
 **Proposals.** Let residents build block by block and invite others to help. A community bridge could attract merchants, bring customers to a workshop and change where NPCs spend their day. Establish who can edit a home, shared street or public station before opening construction to others.
 
 <a id="q8"></a>

@@ -2,7 +2,9 @@
 
 [Run the game locally](../README.md#run-locally) · [Controls](#controls) · [Farming](#farming-and-homesteads) · [Shops](#village-shops) · [Quests](#village-quests) · [Crystal Hollow](#crystal-hollow)
 
-Moonmeadow is the first playable multiplayer region in this mobile pixel RPG. The game runs in English on all devices. To play together, open two different browser profiles. A second tab in the same profile takes over the existing guest session.
+Moonmeadow is the first playable multiplayer region in this mobile pixel RPG. The game runs in English on all devices. To play together, open two different browser profiles. With PostgreSQL, a second tab in the same profile takes over the existing guest session.
+
+The local preview is temporary. A fresh join starts with a new inventory and position, and restarting the server clears all accounts. The save and account instructions below assume [PostgreSQL is connected](../README.md#save-progress-with-postgresql).
 
 ## Start an adventure
 
