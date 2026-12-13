@@ -6,6 +6,7 @@ import type {
   Villager,
 } from "@rpg/protocol";
 import {
+  FLOOR,
   fulfilled,
   guides,
   landmarks,
@@ -54,7 +55,7 @@ export function adventures(
       now < retry ||
       !hero.hp ||
       !hero.grounded ||
-      hero.y !== guides.mira.y
+      hero.y !== FLOOR
     ) {
       return;
     }

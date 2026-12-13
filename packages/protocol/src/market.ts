@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { produce } from "./farm.ts";
 import { DEPTH } from "./hollow.ts";
 import type { Inventory } from "./index.ts";
 import type { Villager } from "./quests.ts";
@@ -12,7 +13,14 @@ export const extras = [
   "lining",
   ...villagers,
 ] as const;
-const wares = ["wood", "fiber", "stone", "crystal", "potion"] as const;
+const wares = [
+  "wood",
+  "fiber",
+  "stone",
+  "crystal",
+  "potion",
+  ...produce,
+] as const;
 export const shops = {
   mira: {
     x: 2560,
@@ -53,7 +61,19 @@ export const tradeIntent = z.discriminatedUnion("action", [
 ]);
 export type Trade = z.infer<typeof tradeIntent>;
 export type Goods = (typeof wares)[number];
-export const resale = { fiber: 3, wood: 5, stone: 6, crystal: 10, potion: 2 };
+export const resale = {
+  carrot: 2,
+  pumpkin: 5,
+  cherry: 4,
+  peach: 4,
+  apple: 4,
+  pear: 4,
+  fiber: 3,
+  wood: 5,
+  stone: 6,
+  crystal: 10,
+  potion: 2,
+};
 export const potionHp = 55;
 export function price(
   item: Goods | "edge" | "lining",

@@ -8,26 +8,30 @@ import type {
 } from "@rpg/protocol";
 import {
   blankJournal,
+  FLOOR,
   fulfilled,
   guides,
   landmarks,
   nearby,
   shops,
+  surfaceY,
   villagers,
 } from "@rpg/protocol";
 import type Phaser from "phaser";
 import type { Nameplate } from "./avatar";
 import { flash } from "./combat";
+import { fitSign } from "./fields";
+import { facade } from "./interiors";
 
 type Hero = InstanceType<typeof Player>;
 const tales = {
   mira: {
     job: "Cartographer",
     title: "The missing margins",
-    place: "West of the meadow gate",
+    place: "Willowbrook · Moon Market",
     offer:
       "Rain washed both edges off my map. Will you walk out to the two survey stones and mark the path for me?",
-    hint: "Follow the gold diamonds on foot. One is just left of me, the other is past Bram. Stand beside each one.",
+    hint: "Travel to Moonmeadow. Stand by the gold diamonds on both sides of the trail sign.",
     ready:
       "Two marks, right where the ink ran. Now even a lost Moonfox could find its way home.",
     thanks: "Your trail is on every map I draw now.",
@@ -35,7 +39,7 @@ const tales = {
   bram: {
     job: "Blacksmith",
     title: "A lighter shield",
-    place: "East of the meadow gate",
+    place: "Willowbrook · Ember Forge",
     offer:
       "My shields weigh more than their owners. How does a Gloomwing fly in all that armor? Let me see a Gloom shell.",
     hint: "Enter Crystal Hollow and defeat Gloomwing. Open the first chest just beyond its perch. You can keep the shell.",
@@ -47,10 +51,10 @@ const tales = {
   elara: {
     job: "Herbalist",
     title: "The last bloom",
-    place: "Inside Crystal Hollow, by the entrance",
+    place: "Willowbrook · Dew Apothecary",
     offer:
       "The roots here flower only in darkness. Could you show me the Bloomthorn that grows beneath Elder Bloom?",
-    hint: "Pass the beetle and watch the ground. Jump the quake, dodge the roots, then open the last chest. Take the exit and come back through the gate.",
+    hint: "Pass the beetle and watch the ground. Jump the quake, dodge the roots, then open the last chest. Take the exit, then travel back to Willowbrook.",
     ready:
       "Look at that pollen! One grain is enough to start a garden. The Bloomthorn is yours.",
     thanks: "The first shoots are already turning toward the moon.",
@@ -75,7 +79,9 @@ function objective(book: Journal, id: Villager, met: boolean) {
   return `${met ? "✓" : "◇"} ${id === "bram" ? "Find the Gloom shell" : "Find Bloomthorn"}`;
 }
 function resident(scene: Phaser.Scene, id: Villager, talk: () => void) {
-  const { x, y, name } = guides[id];
+  const { x, name } = guides[id];
+  let y = 0;
+  const house = facade(scene, id);
   const sprite = scene.add.image(x, y, id).setOrigin(0.5, 1).setDepth(0.95);
   const label = scene.add
     .text(x, y - 49, "", {
@@ -88,8 +94,8 @@ function resident(scene: Phaser.Scene, id: Villager, talk: () => void) {
     .setOrigin(0.5, 1)
     .setDepth(2.8);
   const bounds = { x, y: label.y, width: 0 };
-  scene.add
-    .zone(x, y - 27, 24, 58)
+  const door = scene.add
+    .zone(x, y - 32, 54, 68)
     .setDepth(2.8)
     .setInteractive({ useHandCursor: true })
     .on("pointerup", talk);
@@ -107,8 +113,16 @@ function resident(scene: Phaser.Scene, id: Villager, talk: () => void) {
         .setText(`${mark} ${name}`)
         .setColor(mark === "?" ? "#8affe0" : "#ffdc82");
     },
-    draw(time: number, placed: Nameplate[]) {
-      label.setScale(1 / scene.cameras.main.zoom);
+    draw(time: number, placed: Nameplate[], skyline: string) {
+      const floor = surfaceY(skyline, x);
+      if (floor !== y) {
+        y = floor;
+        house.setY(y);
+        label.setY(y - 62);
+        bounds.y = label.y;
+        door.setY(y - 32);
+      }
+      fitSign(label);
       bounds.width = label.displayWidth;
       placed.push(bounds);
       sprite.setY(y + Math.round(Math.sin(time / 460 + x) * 0.65));
@@ -118,10 +132,7 @@ function resident(scene: Phaser.Scene, id: Villager, talk: () => void) {
 function stones(scene: Phaser.Scene) {
   return (["west", "east"] as const).map((side) => {
     const x = landmarks[side];
-    const rock = scene.add
-      .graphics()
-      .setPosition(x, guides.mira.y)
-      .setDepth(0.91);
+    const rock = scene.add.graphics().setPosition(x, FLOOR).setDepth(0.91);
     rock
       .fillStyle(0x17_14_2c)
       .fillRect(-5, -10, 10, 10)
@@ -138,7 +149,7 @@ function stones(scene: Phaser.Scene) {
       rock.setVisible(active);
       beacon
         .setVisible(active && !book[side])
-        .setY(guides.mira.y - 20 + Math.round(2 * Math.sin(time / 240)));
+        .setY(FLOOR - 20 + Math.round(2 * Math.sin(time / 240)));
     };
   });
 }
@@ -151,7 +162,8 @@ export function questHud(
 ) {
   const dialog = document.querySelector<HTMLDialogElement>("#quests");
   const toggle = document.querySelector<HTMLButtonElement>("#journal");
-  if (!(dialog && toggle)) {
+  const talk = document.querySelector<HTMLButtonElement>("#talk");
+  if (!(dialog && toggle && talk)) {
     throw new Error("Missing journal");
   }
   let hero: Hero | undefined;
@@ -162,7 +174,13 @@ export function questHud(
   let available = false;
   let range = "";
   const markers = stones(scene);
-  const npcs = villagers.map((id) => resident(scene, id, () => open(id)));
+  const npcs = villagers.map((id) =>
+    resident(scene, id, () => {
+      if (!dialog?.open) {
+        open(id);
+      }
+    })
+  );
   const close = () => dialog.close();
   const canTalk = (id: Villager) => hero && nearby(hero, id);
   function dialogue(id: Villager, ready: boolean) {
@@ -309,6 +327,7 @@ export function questHud(
   }
   const reset = () => {
     close();
+    talk.hidden = true;
     toggle.disabled = true;
     available = false;
     hero = undefined;
@@ -317,6 +336,13 @@ export function questHud(
   };
   signal.addEventListener("abort", reset, { once: true });
   toggle.addEventListener("click", () => open(), { signal });
+  const conversation = () => {
+    const contact = villagers.find(canTalk);
+    if (contact) {
+      open(contact);
+    }
+  };
+  talk.addEventListener("click", conversation, { signal });
   window.addEventListener(
     "keydown",
     (event) => {
@@ -326,16 +352,8 @@ export function questHud(
       if (event.code === "KeyQ") {
         open();
       }
-      if (event.code === "KeyT" && hero) {
-        const { x } = hero;
-        const [nearest] = villagers
-          .filter(canTalk)
-          .sort(
-            (a, b) => Math.abs(guides[a].x - x) - Math.abs(guides[b].x - x)
-          );
-        if (nearest) {
-          open(nearest);
-        }
+      if (event.code === "KeyT") {
+        conversation();
       }
     },
     { signal }
@@ -362,8 +380,16 @@ export function questHud(
       }
       refresh(update.error);
     },
-    draw(player: Hero, time: number, placed: Nameplate[]) {
+    draw(player: Hero, time: number, placed: Nameplate[], skyline: string) {
       hero = player;
+      const contact = available ? villagers.find(canTalk) : undefined;
+      if (talk.hidden === Boolean(contact)) {
+        talk.hidden = !contact;
+      }
+      if (contact && talk.value !== contact) {
+        talk.value = contact;
+        talk.textContent = `Talk · ${guides[contact].name}`;
+      }
       if (dialog.open) {
         const current = villagers.filter(canTalk).join();
         if (!player.hp) {
@@ -374,7 +400,7 @@ export function questHud(
         }
       }
       for (const npc of npcs) {
-        npc.draw(time, placed);
+        npc.draw(time, placed, skyline);
       }
       for (const marker of markers) {
         marker(book, time);

@@ -1,0 +1,32 @@
+{
+  "id": "/",
+  "name": "Moonmeadow",
+  "short_name": "Moonmeadow",
+  "description": "Explore a moonlit world with other adventurers. An internet connection is required.",
+  "lang": "en",
+  "start_url": "/",
+  "scope": "/",
+  "display": "fullscreen",
+  "orientation": "any",
+  "theme_color": "#161531",
+  "background_color": "#161531",
+  "categories": ["games"],
+  "icons": [
+    {
+      "src": "/assets/moonfox-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/assets/moonfox-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/assets/moonfox-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

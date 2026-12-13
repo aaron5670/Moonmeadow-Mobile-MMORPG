@@ -13,13 +13,29 @@
 
 Beide apps importeren @rpg/protocol. Turbo bouwt dat pakket vóór zijn afnemers. Start na een schemawijziging server en browsers opnieuw als een oude sessie nog actief is. Wijzig bij een incompatibele wijziging de roomversie en plan hoe oudere clients kunnen uitloggen of herladen.
 
-1. De browser opent met POST /guest een gastsessie en gebruikt joinOrCreate voor meadow_v14. De server wijst een sessie toe en voegt een publieke speler toe.
+1. De browser opent met POST /guest een gastsessie en gebruikt joinOrCreate voor meadow_v15. De server wijst een sessie toe en voegt een publieke speler toe.
 2. De client verstuurt move met -1, 0 of 1 bij verandering en herhaalt een actieve richting om de 100 ms.
 3. De server accepteert maximaal 30 berichten per seconde per client en WebSocket-berichten van maximaal 4096 bytes. Alleen geldige richtingen veranderen de invoer. Invoer verloopt na 400 ms.
 4. De simulatie draait op 30 Hz met deelstappen van maximaal 10 ms. De snelheid is 72 wereldpixels per seconde, met maximaal 100 ms beweging per stap. De server verwerkt jump alleen bij true en grondcontact. Hij berekent zwaartekracht, x, y, grondcontact en botsingen met het tegelraster en synchroniseert de spelers via MapSchema.
 5. Phaser tekent de laatst ontvangen posities. Het eigen naamplaatje is mintgroen. De teller toont alleen de huidige room. Vertrekken verwijdert de speler en diens invoer.
 
 De limiet is 32 verbindingen per room. Alle rooms binnen één Node-proces delen de kaart en lantaarns. De simulatie van spelers blijft per room gescheiden.
+
+## Mobiele bediening en installatie
+
+De bediening staat in HTML boven de Phaser-wereld. Het spelvlak blokkeert tekstselectie en het iOS-contextmenu. Alleen de twee groepen met bewegings- en actieknoppen onderscheppen de standaard aanraakgebaren expliciet. De pijlen gebruiken pointer capture per vinger. Attack activeert bij het begin van de aanraking de bestaande klikhandler. De server blijft de aanval en wachttijd controleren. Dialoogvensters blijven verticaal scrollbaar en het naamveld ondersteunt selecteren en plakken.
+
+Serveer de inhoud van `apps/client/dist` vanaf de hoofdmap van één HTTPS-origin, inclusief `manifest.webmanifest`, `sw.js` en de iconen. De manifestmodus `fullscreen` valt terug op `standalone` waar nodig. De Fullscreen API op het volledige document houdt ook de HTML-bediening zichtbaar. De serviceworker registreert alleen in de productiebuild en behandelt uitsluitend navigaties naar `/`. Bij een netwerkfout toont hij een Engelstalige pagina met een nieuwe poging. Hij bewaart geen spelversies, gastgegevens of acties. Maak de iconen opnieuw met `pnpm generate:assets` uit `art/mobile.px.js`.
+
+De indeling volgt [Apple Game Controls](https://developer.apple.com/design/human-interface-guidelines/game-controls) en de [contextuele menu's van Albion Online](https://forum.albiononline.com/index.php/Thread/122751-Mobile-Beta-Changelog-Queen-Update/). Zie ook [WebKit over installatie vanuit andere browsers](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/), [gastcookies bij installatie](https://webkit.org/blog/14787/webkit-features-in-safari-17-2/) en [MDN over weergavemodi](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest/Reference/display).
+
+## Muziek en geluid
+
+De client gebruikt de geluidsmanager van Phaser. De effecten laden na het opstarten van de scène. Na de eerste aanraking of toetsaanslag laadt alleen de muziek voor de huidige omgeving. De twee stukken wisselen met een korte overvloeiing. In winkels blijft de muziek van Moonmeadow spelen. Bij dempen, een verborgen tabblad of een verbroken verbinding pauzeert de muziek. Het volume en de dempstand blijven lokaal in de browser.
+
+De eerste synchronisatie na verbinden vormt het uitgangspunt. De client vergelijkt daarna de ontvangen waarden voor beweging, gevechten, buit en Lumi. Alleen veranderingen bij de eigen speler en gebeurtenissen in de buurt geven geluid. Voor handel, reizen, de werkplaats en de boerderij telt de bevestiging van de server. Geluid verandert geen spelregels of netwerkberichten.
+
+De originele partituren en instrumenten staan in `scripts/music.mjs`, de geluidseffecten in `scripts/sound-effects.mjs`. Met `pnpm generate:audio` schrijft Node de WAV-bestanden en codeert FFmpeg met libmp3lame de twee MP3-bestanden in `apps/client/public/audio`. De browser en de normale build gebruiken de meegeleverde bestanden.
 
 ## Gastaccounts en opslag
 
@@ -34,7 +50,7 @@ De limiet is 32 verbindingen per room. Alle rooms binnen één Node-proces delen
 - De client stuurt gather met een tegelindex en drop (null voor oogsten, anders de unieke UUID van de buit). De server controleert grondcontact, gelijke voethoogte en maximaal 24 pixels horizontale afstand. Per speler geldt 250 ms wachttijd per actietype en één lopende actie.
 - Op de opgeslagen kaart leveren T en P hout, G kristal en B, F en M plantenvezel. Waar de kolom bij deling door zeven rest één geeft, vervangen losse stenen de vezelplanten. Botsingen blijven op de oorspronkelijke tegels gebaseerd.
 - De rooms delen binnen één proces een overzicht van geoogste plekken. World.harvested bevat per tegel de UUID van de buit of een lege tekst na ophalen. Bij hergroei verdwijnt de vermelding en vervalt eventuele buit. Dit duurt 6 seconden voor planten, 15 voor bomen, 18 voor steen en 24 voor kristal.
-- PostgreSQL bewaart per plek de laatste UUID en deadline in moonfall.harvests. Bij ophalen vergrendelt de server de gastregel en controleert het schrijf-ID. Eén SQL-statement wist de geldige UUID en verhoogt de stapel in moonfall.inventory. Alleen de eigenaar krijgt het inventory-bericht bij de start, na ophalen en bij verbindingsherstel. De vier vaste vakken tonen de stapels en openen de bijbehorende rij in de rugzak.
+- PostgreSQL bewaart per plek de laatste UUID en deadline in moonfall.harvests. Bij ophalen vergrendelt de server de gastregel en controleert het schrijf-ID. Eén SQL-statement wist de geldige UUID en verhoogt de stapel in moonfall.inventory. Alleen de eigenaar krijgt het inventory-bericht bij de start, na ophalen en bij verbindingsherstel. De sneltoetsen 1–4 openen de bijbehorende rij in de rugzak. Op het scherm staan alleen gevulde vakken als er ruimte is.
 
 ## Maken en plaatsen
 
@@ -58,7 +74,7 @@ De limiet is 32 verbindingen per room. Alle rooms binnen één Node-proces delen
 
 ## Wereldgeneratie
 
-De server genereert bij de eerste start één kaart van 512 × 128 tegels van 16 × 16 pixels met WORLD_SEED (standaard maanweide-1). Dezelfde seed en generatorversie leveren dezelfde terrassen, schachten, gangen, ertsaders en decoratie. De opgeslagen kaart blijft leidend bij een gewijzigde seed. Spelers kunnen daarna langs elkaar lopen. Voor een overstap van v13 naar v14 moeten server en browser samen bijgewerkt worden. Herlaad oude tabbladen.
+De server genereert bij de eerste start één kaart van 512 × 128 tegels van 16 × 16 pixels met WORLD_SEED (standaard maanweide-1). Dezelfde seed en generatorversie leveren dezelfde terrassen, schachten, gangen, ertsaders en decoratie. De opgeslagen kaart blijft leidend bij een gewijzigde seed. Spelers kunnen daarna langs elkaar lopen. Voor een overstap van v14 naar v15 moeten server en browser samen bijgewerkt worden. Herlaad oude tabbladen.
 
 - De browser registreert eerst de ontvanger voor terrain en stuurt eenmalig ready met true. De server negeert andere waarden en herhalingen. Alleen de gesimuleerde spelerpositie bepaalt welke chunks een speler krijgt.
 - De server bewaart de volledige kaart en maakt een gedeelde cache per room. De 64 chunks bevatten elk 32 × 32 tegels. Rond de speler ligt een venster van maximaal 3 × 3 chunks. Bij de start zijn dat er zes. Na een grensovergang bevat keep alle actieve sleutels en added alleen de nieuwe chunks. De spelerslijst blijft voor de hele room zichtbaar.
@@ -86,7 +102,7 @@ De server genereert bij de eerste start één kaart van 512 × 128 tegels van 16
 
 ## Gevechten
 
-De server simuleert slimes per kamer op de grasplateaus. De browser stuurt alleen attack of heal met waarde true. De server kiest het doel en controleert afstand, richting en grondcontact opnieuw bij de slag. Een waarschuwing van 550 ms geeft spelers tijd om te springen. HP, afkoeltijden, slimes en nog niet opgepakte buit bestaan alleen in de kamer.
+De server simuleert slimes per kamer op de grasplateaus ten oosten van het startpunt. De browser stuurt alleen attack of heal met waarde true. De server kiest het doel en controleert afstand, richting en grondcontact opnieuw bij de slag. Een waarschuwing van 550 ms geeft spelers tijd om te springen. HP, afkoeltijden, slimes en nog niet opgepakte buit bestaan alleen in de kamer.
 
 De dichtstbijzijnde speler bij de buit krijgt één kristal en 10 XP of, bij een gekroonde slijm, een Moon core en 30 XP. Een uniek token in moonfall.rewards koppelt de XP en de inventariswijziging in één SQL-statement aan de actieve gast. Bij het laden telt de server de XP van die gast op. De effecten voor de slag, de treffer en het genezen zijn lokaal gegenereerde PixelFX-spritesheets. Draai pnpm skills:setup en daarna pnpm generate:assets om ze opnieuw te maken.
 
@@ -101,6 +117,18 @@ De migratie voegt een optioneel JSONB-veld profile aan moonfall.guests toe. Best
 De client tekent de drie bewoners op vaste posities uit het protocol. De server verwerkt alleen de opdracht en actie, controleert afstand en ondergrond en telt de twee meetpunten vanuit de simulatie. De twee grotmissies lezen het eigen bezit van de speler, ook na uitrusten. Alleen de eigenaar ontvangt het dagboek bij de eerste synchronisatie, bij herstel en na een wijziging. Andere spelers zien XP en de ster via het veld laureate.
 
 De opstartmigratie voegt guests.journal (jsonb) toe. Bij null begint de speler met een leeg dagboek. Eén SQL-statement controleert schrijver, geldigheid en vorige dagboekinhoud, vervangt het dagboek en voegt bij inlevering één XP-beloning toe. De server publiceert de wijziging na bevestiging en wacht bij vertrek op lopende opslag.
+
+## Reizen en boeren
+
+De server leidt uit de opgeslagen tegels per kolom de hoogte van de bovenste tegel af. Hij stuurt deze 512 hoogtes als skyline naar de client. Dat houdt het dorp, de akkers en de ingang op dezelfde grond als de spelers, ook op bestaande kaarten. De opgeslagen tegels en checkpoints blijven behouden. Het dorp ligt ten westen van de wegwijzer bij X 4104. De toegang tot Crystal Hollow ligt bij X 4376.
+
+Het bericht route bevat een bestemming uit het protocol of een perceelnummer. De server kiest de coördinaten en controleert de ondergrond, HP, een eventuele aanval, inventariswerk en de wachttijd van 350 ms. De normale simulatie werkt de positie en zichtbare chunks bij.
+
+De server voegt bij het starten moonfall.homesteads toe. Een perceelnummer en een gast kunnen elk maar één keer voorkomen. De eigenaar en het schrijf-ID blijven op de server. Het veld deed in de privévoorraad bevat het perceelnummer. De openbare kaart plots toont de boerderijnaam, gewassen, oogsttijden, inrichting en revisie. De kamers van één serverproces delen hetzelfde register. De 13 percelen blijven gereserveerd als de gast verloopt.
+
+Elke farm-actie vereist een levend personage op de juiste grond. De server controleert eigendom, voorwerpen en een wachttijd van 200 ms. De transactie controleert de actieve schrijver en volledige vorige voorraad onder een gastvergrendeling. De perceelrevisie voorkomt een tweede oogst uit dezelfde opgeslagen toestand. Pas na bevestiging van de transactie ontvangen spelers de wijzigingen. De originele PixelFX-animatie healing-bloom speelt lokaal bij de eerste claim, de oogst en het eten.
+
+De server deelt epoch in hele Unix-seconden. Groei na water geven en het herstel van fruit lopen door tijdens afwezigheid. Elk etmaal van 40 minuten begint het volgende seizoen. Bereide maaltijden blijven in de inventaris tot consumptie. Het effect op aanval of verdediging duurt maximaal 120 seconden in de actieve sessie.
 
 ## Winkels en handel
 

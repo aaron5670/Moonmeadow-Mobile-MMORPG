@@ -1,5 +1,12 @@
 import type { Player, WorldState } from "@rpg/protocol";
-import { COLUMNS, DAY_MS, Habitat, TILE, WORLD_WIDTH } from "@rpg/protocol";
+import {
+  COLUMNS,
+  DAY_MS,
+  Habitat,
+  plotAt,
+  TILE,
+  WORLD_WIDTH,
+} from "@rpg/protocol";
 import type { Terrain } from "./terrain.ts";
 
 export function dayTick(now: number) {
@@ -62,12 +69,14 @@ export function followFox(
   previousX: number
 ) {
   const side = player.left ? 1 : -1;
-  let target = player.x + side * 22;
+  // The garden beds sit just outside the path on either side of the owner.
+  const gap = player.y <= 480 && plotAt(player.x) ? 13 : 22;
+  let target = player.x + side * gap;
   if (
     !open(terrain, target, player.y) ||
     (player.grounded && !supported(terrain, target, player.y))
   ) {
-    target = player.x - side * 22;
+    target = player.x - side * gap;
   }
   if (
     !open(terrain, target, player.y) ||

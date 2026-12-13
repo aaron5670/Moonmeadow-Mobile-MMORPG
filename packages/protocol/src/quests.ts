@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DEPTH, ENTRY } from "./hollow.ts";
+
 import type { Inventory } from "./index.ts";
 
 export const QUEST = "quest";
@@ -7,9 +7,9 @@ export const JOURNAL = "journal";
 export const villagers = ["mira", "bram", "elara"] as const;
 export type Villager = (typeof villagers)[number];
 export const guides = {
-  mira: { name: "Mira", x: 4072, y: 384, xp: 15 },
-  bram: { name: "Bram", x: 4136, y: 384, xp: 25 },
-  elara: { name: "Elara", x: ENTRY + 28, y: DEPTH, xp: 60 },
+  mira: { name: "Mira", x: 3800, xp: 15 },
+  bram: { name: "Bram", x: 3896, xp: 25 },
+  elara: { name: "Elara", x: 3704, xp: 60 },
 };
 export const landmarks = { west: 4040, east: 4168 };
 export const questIntent = z.strictObject({
@@ -48,7 +48,7 @@ export function nearby(
   return (
     hero.hp > 0 &&
     hero.grounded &&
-    hero.y === guide.y &&
+    hero.y <= 480 &&
     Math.abs(hero.x - guide.x) <= 38
   );
 }

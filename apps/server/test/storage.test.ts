@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { CHESTS } from "@rpg/protocol";
 import postgres from "postgres";
+import { homesteads } from "../src/farm.ts";
 import { guests } from "../src/guest.ts";
 import { initialize, storage } from "../src/storage.ts";
 import { workshop } from "../src/workshop.ts";
@@ -230,6 +231,87 @@ test("isolated PostgreSQL guest, stale writer protection and world recovery", {
         await restored.workshop.save(questSave, shopper.inventory, { bag: {} }),
         false
       );
+      const farms = homesteads(restored.workshop);
+      const deed = await farms.apply(
+        shopper,
+        shopper.inventory,
+        { action: "claim", plot: 1 },
+        "Nova",
+        5
+      );
+      assert.deepEqual(deed, { ...shopper.inventory, deed: 1 });
+      assert.deepEqual(
+        await farms.apply(
+          shopper,
+          deed,
+          { action: "plant", plot: 1, bed: "left", crop: "carrot" },
+          "Nova",
+          6
+        ),
+        deed
+      );
+      const reloaded = await storage(tx, schema);
+      const gardener = await reloaded.claim(id);
+      assert.equal(gardener.inventory.deed, 1);
+      const [plot] = reloaded.workshop.plots;
+      assert.ok(plot);
+      assert.equal(plot.garden.left, "carrot");
+      // Another process may have loaded an empty registry before the deed was issued.
+      const hash = randomUUID();
+      await restored.issue(hash);
+      const visitorId = await restored.identify(hash);
+      assert.ok(visitorId);
+      const visitor = await restored.claim(visitorId);
+      const remote = homesteads(restored.workshop);
+      const rejected = await remote.apply(
+        visitor,
+        visitor.inventory,
+        { action: "claim", plot: 1 },
+        "Pip",
+        8
+      );
+      assert.equal(typeof rejected, "string");
+      assert.deepEqual(await restored.gathering.inventory(visitorId), {});
+      assert.equal(
+        await reloaded.workshop.save(gardener, deed, {
+          bag: {},
+          planting: { ...plot, plot: 2, revision: 0 },
+        }),
+        false
+      );
+      const water = { action: "water", plot: 1, bed: "left" } as const;
+      const persistent = homesteads(reloaded.workshop);
+      assert.deepEqual(
+        await persistent.apply(gardener, deed, water, "Nova", 10),
+        deed
+      );
+      assert.equal(
+        await reloaded.workshop.save(gardener, deed, {
+          bag: {},
+          planting: plot,
+        }),
+        false
+      );
+      const ripe = await homesteads((await storage(tx, schema)).workshop).apply(
+        gardener,
+        deed,
+        { ...water, action: "harvest" },
+        "Nova",
+        200
+      );
+      assert.deepEqual(ripe, { ...deed, carrot: 2 });
+      // A stale pre-harvest registry cannot mint another stack, even with a fresh inventory.
+      assert.equal(
+        typeof (await persistent.apply(
+          gardener,
+          ripe,
+          { ...water, action: "harvest" },
+          "Nova",
+          201
+        )),
+        "string"
+      );
+      assert.deepEqual((await restored.claim(id)).inventory, ripe);
       assert.equal(next.look.name, "Nova");
       assert.deepEqual(next.position, { x: 4104, y: 384 });
       assert.equal(

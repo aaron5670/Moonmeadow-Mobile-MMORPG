@@ -8,6 +8,7 @@
     "dev": "turbo run dev",
     "fix": "turbo run build --filter=@rpg/protocol && ultracite fix",
     "generate:assets": "node scripts/generate-assets.mjs",
+    "generate:audio": "node scripts/sound-effects.mjs && node scripts/music.mjs",
     "knip": "knip --treat-config-hints-as-errors && knip --strict --treat-config-hints-as-errors",
     "skills:setup": "bash scripts/setup-skills.sh",
     "start": "pnpm --filter @rpg/server start",

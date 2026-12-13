@@ -9,6 +9,8 @@ import type {
 import {
   DRESS,
   DRESSED,
+  FARM,
+  FARMED,
   GATHER,
   HOLLOW,
   INVENTORY,
@@ -24,6 +26,8 @@ import {
   READY,
   REPLACED,
   ROOM,
+  ROUTE,
+  ROUTED,
   ROWS,
   SAVING,
   STREAM,
@@ -41,10 +45,14 @@ import {
   World,
 } from "@rpg/protocol";
 import Phaser from "phaser";
+import { atlas } from "./atlas";
 import type { Nameplate } from "./avatar";
 import { Avatar } from "./avatar";
 import { combatHud, loadCombat } from "./combat";
 import { controls } from "./controls";
+import { displayOptions } from "./display";
+import { loadFarm } from "./fields";
+import { gameAudio } from "./game-audio";
 import { hollowView } from "./hollow";
 import { loadShops } from "./interiors";
 import { inventoryHud } from "./inventory";
@@ -62,7 +70,12 @@ function element(selector: string) {
   }
   return node;
 }
-const status = element("output");
+const status = element("#status");
+const connection = element("#connection");
+function disconnected(message: string) {
+  status.textContent = message;
+  connection.textContent = message;
+}
 const position = element("#position");
 const notice = element("#notice");
 const lamp = element("#lamp");
@@ -86,10 +99,14 @@ class MeadowScene extends Phaser.Scene {
   private readonly avatars = new Map<string, Avatar>();
   private readonly placed: Nameplate[] = [];
   private room: undefined | Awaited<ReturnType<typeof join>>;
-  private readonly axis = controls(() => this.room?.send(JUMP, true));
   private readonly lifetime = new AbortController();
+  private readonly axis = controls(
+    () => this.room?.send(JUMP, true),
+    this.lifetime.signal
+  );
   private readonly inventory = inventoryHud(
     (node, drop) => this.room?.send(GATHER, { node, drop }),
+    () => this.audio?.play("gather"),
     (work) => {
       if (!this.room) {
         return false;
@@ -107,6 +124,8 @@ class MeadowScene extends Phaser.Scene {
   private lastSent = 0;
   private lastAxis: Direction = 0;
 
+  private atlas?: ReturnType<typeof atlas>;
+  private audio?: ReturnType<typeof gameAudio>;
   private combat?: ReturnType<typeof combatHud>;
   private life?: ReturnType<typeof livingWorld>;
   private background?: ReturnType<typeof scenery>;
@@ -116,7 +135,11 @@ class MeadowScene extends Phaser.Scene {
   private hollow?: ReturnType<typeof hollowView>;
   private focus: number | undefined;
   preload() {
+    this.audio = gameAudio(this, this.lifetime.signal);
+    this.events.once(Phaser.Scenes.Events.DESTROY, () => this.lifetime.abort());
+    displayOptions(this.lifetime.signal);
     loadCombat(this);
+    loadFarm(this);
     loadShops(this);
     for (const id of villagers) {
       this.load.image(id, `/assets/${id}.png`);
@@ -145,6 +168,12 @@ class MeadowScene extends Phaser.Scene {
     this.combat = combatHud(
       this,
       (action) => this.room?.send(action, true),
+      this.lifetime.signal
+    );
+    this.atlas = atlas(
+      this,
+      (route) => this.room?.send(ROUTE, route),
+      (intent) => this.room?.send(FARM, intent),
       this.lifetime.signal
     );
     this.market = marketHud(
@@ -207,7 +236,7 @@ class MeadowScene extends Phaser.Scene {
     if (this.lifetime.signal.aborted) {
       return;
     }
-    status.textContent = "Reconnecting…";
+    disconnected("Reconnecting…");
     this.retry = Math.min(8000, this.retry * 2 || 600);
     window.setTimeout(() => this.start(), this.retry);
   }
@@ -238,21 +267,46 @@ class MeadowScene extends Phaser.Scene {
       }
     );
     room.onMessage<string>(DRESSED, reply);
-    room.onMessage<string>(TRADED, (error) => this.market?.reply(error));
+    room.onMessage<string>(FARMED, (err) => {
+      const action = this.atlas?.farmed(err);
+      if (action) {
+        this.audio?.farm(action);
+      }
+    });
+    room.onMessage<string>(ROUTED, (err) => {
+      this.atlas?.routed(err);
+      if (!err) {
+        this.audio?.play("travel");
+      }
+    });
+    room.onMessage<string>(TRADED, (error) => {
+      const action = this.market?.reply(error);
+      if (action) {
+        this.audio?.trade(action);
+      }
+    });
     room.onMessage<JournalUpdate>(JOURNAL, (update) =>
       this.quests?.sync(update)
     );
     room.onMessage<Inventory>(INVENTORY, (items) => {
+      this.audio?.items(items);
       this.inventory.items(items);
       this.hollow?.items(items);
       this.quests?.items(items);
       this.market?.items(items);
+      this.atlas?.items(items);
     });
     room.onMessage<unknown>(TREASURE, (item) => this.hollow?.prize(item));
-    room.onMessage<string>(WORKED, (message) => this.inventory.reply(message));
+    room.onMessage<string>(WORKED, (message) => {
+      this.inventory.reply(message);
+      if (!message) {
+        this.audio?.play("craft");
+      }
+    });
     room.onStateChange((world) => {
       const self = world.players.get(room.sessionId);
       if (self) {
+        this.audio?.sync(world, self);
         this.inventory.sync(self);
       }
       this.inventory.location(
@@ -268,6 +322,7 @@ class MeadowScene extends Phaser.Scene {
       notice.textContent = failed ? "Save failed · Check your connection" : "";
     });
     const resume = () => {
+      connection.textContent = "";
       this.retry = 0;
       notice.textContent = "";
       this.room = room;
@@ -281,13 +336,15 @@ class MeadowScene extends Phaser.Scene {
     room.onStateChange.once(resume);
     room.onDrop(() => {
       this.room = undefined;
+      this.audio?.reset();
       this.hollow?.reset();
       this.quests?.reset();
       this.market?.reset();
+      this.atlas?.reset();
       this.combat?.reset();
       this.inventory.target(undefined);
       this.inventory.reply("No connection.");
-      status.textContent = "Reconnecting…";
+      disconnected("Reconnecting…");
       lamp.setAttribute("hidden", "");
       reply("Reconnecting…");
     });
@@ -297,9 +354,11 @@ class MeadowScene extends Phaser.Scene {
     });
     room.onLeave((code) => {
       this.room = undefined;
+      this.audio?.reset();
       this.hollow?.reset();
       this.quests?.reset();
       this.market?.reset();
+      this.atlas?.reset();
       this.combat?.reset();
       this.inventory.target(undefined);
       this.inventory.reply("No connection.");
@@ -309,7 +368,7 @@ class MeadowScene extends Phaser.Scene {
       lamp.setAttribute("hidden", "");
       reply("Disconnected");
       if (code === REPLACED) {
-        status.textContent = "Playing elsewhere";
+        disconnected("Playing elsewhere");
         notice.textContent = "Reload to keep playing here.";
         return;
       }
@@ -434,7 +493,8 @@ class MeadowScene extends Phaser.Scene {
       this.follow(self, room.state, time);
       this.combat?.draw(room.state, self, time);
       this.hollow?.draw(room.state, self, time);
-      this.quests?.draw(self, time, this.placed);
+      this.quests?.draw(self, time, this.placed, room.state.skyline);
+      this.atlas?.draw(room.state, self, time);
       this.market?.draw(self, time);
       this.avatar(room.sessionId, true).sync(self, camera, this.placed);
     }

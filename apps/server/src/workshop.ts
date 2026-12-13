@@ -9,6 +9,8 @@ import {
 } from "@rpg/protocol";
 import type { Sql, TransactionSql } from "postgres";
 import { z } from "zod";
+import type { Planting } from "./farm.ts";
+import { deed } from "./farm.ts";
 
 const building = z.object({
   node: z
@@ -26,6 +28,7 @@ interface Builder {
 interface Change {
   bag: Inventory;
   placed?: Structure;
+  planting?: Planting;
   removed?: number;
 }
 const solid = /^[1-7]$/u;
@@ -86,16 +89,57 @@ function change(
   return { bag, placed: { node, owner, item: work.item } };
 }
 
+async function savePlot(
+  tx: TransactionSql,
+  schema: string,
+  owner: string,
+  { plot, revision, garden }: Planting
+) {
+  const farms = tx(`${schema}.homesteads`);
+  const rows =
+    revision === 0
+      ? await tx`insert into ${farms}(plot,owner,garden) values(${plot},${owner},${tx.json(garden)}) on conflict do nothing returning plot`
+      : await tx`update ${farms} set garden=${tx.json(garden)},revision=revision+1 where plot=${plot} and owner=${owner} and revision=${revision} returning plot`;
+  return rows.length === 1;
+}
+// A single action may change either a farm or one building alongside its inventory.
+async function updateWorld(
+  tx: TransactionSql,
+  schema: string,
+  owner: string,
+  result: Change
+) {
+  if (result.planting) {
+    return savePlot(tx, schema, owner, result.planting);
+  }
+  const table = tx(`${schema}.buildings`);
+  if (result.placed) {
+    const rows =
+      await tx`insert into ${table}(node,owner,item) values(${result.placed.node},${owner},${result.placed.item}) on conflict(node) do nothing returning node`;
+    return rows.length === 1;
+  }
+  if (result.removed !== undefined) {
+    const rows =
+      await tx`delete from ${table} where node=${result.removed} and owner=${owner} returning node`;
+    return rows.length === 1;
+  }
+  return true;
+}
 export async function workshopStorage(
   sql: Sql | TransactionSql,
   schema: string
 ) {
+  const plotsTable = sql(`${schema}.homesteads`);
+  const plots = deed
+    .array()
+    .parse(await sql`select plot,owner,revision,garden from ${plotsTable}`);
   const table = sql(`${schema}.buildings`);
   const initial = building
     .array()
     .parse(await sql`select node,owner,item from ${table}`);
   return {
     initial,
+    plots,
     save(account: Builder, previous: Inventory, result: Change) {
       const commit = async (tx: TransactionSql) => {
         const guests = tx(`${schema}.guests`);
@@ -111,19 +155,8 @@ export async function workshopStorage(
         if (!match.length) {
           return false;
         }
-        if (result.placed) {
-          const rows =
-            await tx`insert into ${table}(node,owner,item) values(${result.placed.node},${account.id},${result.placed.item}) on conflict(node) do nothing returning node`;
-          if (!rows.length) {
-            return false;
-          }
-        }
-        if (result.removed !== undefined) {
-          const rows =
-            await tx`delete from ${table} where node=${result.removed} and owner=${account.id} returning node`;
-          if (!rows.length) {
-            return false;
-          }
+        if (!(await updateWorld(tx, schema, account.id, result))) {
+          return false;
         }
         await tx`delete from ${items} where guest_id=${account.id}`;
         await tx`insert into ${items}(guest_id,item,quantity) select ${account.id}, key, value::int from jsonb_each_text(${tx.json(result.bag)}::jsonb)`;

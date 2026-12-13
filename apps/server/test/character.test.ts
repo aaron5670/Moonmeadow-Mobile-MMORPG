@@ -42,6 +42,8 @@ test("animation follows server displacement, velocity, blocked steps and idle ti
     laureate: false,
     edge: 0,
     lining: 0,
+    meal: "",
+    fedUntil: 0,
     swing: 0,
     healWait: 0,
     grounded: true,

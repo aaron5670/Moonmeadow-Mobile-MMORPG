@@ -115,6 +115,13 @@ function cavern(
     pixel(ctx, "#3d3046", x + 4, y + 2, 1, 2);
   }
 }
+// Keep original resources harvestable without hiding the beds or shop doors.
+function foliageScale(col: number) {
+  if (col < 248 || (col >= 271 && col <= 275)) {
+    return 0.18;
+  }
+  return col <= 261 ? 0.65 : 1;
+}
 function lampTexture(prop: string, x: number, lights: number) {
   const bit = x < WORLD_WIDTH / 2 ? 1 : 2;
   return prop === "L" && !lampOn(lights, bit) ? "off" : prop;
@@ -236,6 +243,9 @@ function draw(
           .image(left + x + 8, top + y, keyName)
           .setOrigin(0.5, 1)
           .setDepth(-3);
+        if (prop === "P" || prop === "T") {
+          image.setScale(foliageScale((left + x) / TILE));
+        }
         items.push(image);
         if (keyName === "L") {
           addLight(image, keyName);

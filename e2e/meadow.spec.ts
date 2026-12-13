@@ -1,4 +1,23 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
+
+const pickFruit = /^Pick /u;
+const destinations = {
+  meadow: ["Moonmeadow", 4104],
+  mira: ["Moon Market", 3816],
+  bram: ["Ember Forge", 3912],
+  elara: ["Dew Apothecary", 3720],
+  hollow: ["Crystal Hollow", 4376],
+  farm: ["Available farmland", 3432],
+} as const;
+async function travel(page: Page, location: keyof typeof destinations) {
+  const [name, x] = destinations[location];
+  await expect(page.locator("#travel")).toBeVisible();
+  await page.keyboard.press("m");
+  await page.locator("#atlas .route").filter({ hasText: name }).tap();
+  await expect(page.locator("#position")).toHaveText(`X ${x}`);
+  await expect(page.locator("#atlas")).toBeHidden();
+}
 
 test("two browsers join, move by keyboard and touch, then leave", async ({
   page,
@@ -214,6 +233,8 @@ test("share a drop and inspect the private stack by touch and keyboard", async (
 });
 
 test("fight a meadow slime with touch and keyboard", async ({ page }, info) => {
+  // This journey also visits two separate shops, sells loot and upgrades the sword.
+  test.setTimeout(60_000);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   const stats = page.locator("#stats");
@@ -275,6 +296,7 @@ test("fight a meadow slime with touch and keyboard", async ({ page }, info) => {
   await expect(page.locator("#hotbar button").nth(1)).toHaveText("1");
   const tap = (name: string) =>
     page.getByRole("button", { name, exact: true }).tap();
+  await travel(page, "mira");
   await page.keyboard.press("q");
   await tap("Talk to Mira");
   await tap("Enter Moon Market");
@@ -286,12 +308,7 @@ test("fight a meadow slime with touch and keyboard", async ({ page }, info) => {
   await page.keyboard.press("Escape");
   await tap("Leave");
   await expect(page.locator("#shop")).toBeHidden();
-  await page.keyboard.down("ArrowRight");
-  await page.waitForFunction(
-    () =>
-      Number(document.querySelector("#position")?.textContent?.slice(2)) >= 4120
-  );
-  await page.keyboard.up("ArrowRight");
+  await travel(page, "bram");
   await page.keyboard.press("t");
   await tap("Enter Ember Forge");
   await page.locator("#shop").tap();
@@ -359,8 +376,7 @@ test("clear Crystal Hollow, loot both chests and return wearing the relics", asy
       await expect(attack).toBeDisabled();
     }
   }
-  await expect(explore).toBeVisible();
-  await expect(explore).toHaveText("Crystal Hollow");
+
   const journal = page.locator("#quests");
   const questButton = (name: string) =>
     journal.getByRole("button", { name }).tap();
@@ -370,10 +386,16 @@ test("clear Crystal Hollow, loot both chests and return wearing the relics", asy
     await questButton(action);
     await expect(journal).toBeHidden();
   }
+  await travel(page, "bram");
   await talkTo("Bram", "Accept quest");
+  await travel(page, "elara");
+  await talkTo("Elara", "Accept quest");
+  await travel(page, "hollow");
+  await expect(explore).toBeVisible();
+  await expect(explore).toHaveText("Crystal Hollow");
+  await page.screenshot({ path: info.outputPath("gate.png") });
   await page.keyboard.press("r");
   await expect(encounter).toContainText("Gloomwing");
-  await talkTo("Elara", "Accept quest");
   await move(3948);
   await strike(3);
   await expect(encounter).toContainText("Shardback");
@@ -420,10 +442,10 @@ test("clear Crystal Hollow, loot both chests and return wearing the relics", asy
   await page.keyboard.press("Escape");
   await explore.tap();
   await expect(page.locator("#position")).toHaveText("X 4104");
+  await travel(page, "bram");
   await talkTo("Bram", "Claim reward");
   await expect(page.locator("#stats")).toContainText("95 XP");
-  await explore.tap();
-  await expect(page.locator("#position")).toHaveText("X 3864");
+  await travel(page, "elara");
   await talkTo("Elara", "Claim reward");
   await expect(page.locator("#stats")).toContainText("155 XP");
   expect(errors).toEqual([]);
@@ -439,17 +461,19 @@ test("quest journal tracks the meadow survey and awards Mira's seal", async ({
   const tap = (name: string) => dialog.getByRole("button", { name }).tap();
   await expect(journal).toBeEnabled();
   await expect(page.locator("#position")).toHaveText("X 4104");
+  await travel(page, "mira");
   await journal.tap();
   await page.screenshot({ path: info.outputPath("journal.png") });
   await tap("Close");
   // Tap the cartographer herself in the portrait viewport.
-  await page.touchscreen.tap(118, 495);
+  await page.touchscreen.tap(157, 495);
   await expect(dialog).toContainText("Cartographer");
   await tap("Any tips?");
   await expect(dialog).toContainText("gold diamonds");
   await page.screenshot({ path: info.outputPath("mira.png") });
   await tap("Accept quest");
   await expect(dialog).toBeHidden();
+  await travel(page, "meadow");
   await page.screenshot({ path: info.outputPath("survey.png") });
   const position = async () =>
     Number((await page.locator("#position").innerText()).slice(2));
@@ -462,6 +486,7 @@ test("quest journal tracks the meadow survey and awards Mira's seal", async ({
   await page.keyboard.down("ArrowLeft");
   await expect.poll(position).toBeLessThan(4100);
   await page.keyboard.up("ArrowLeft");
+  await travel(page, "mira");
   await page.keyboard.press("t");
   await expect(dialog).toContainText("✓ West stone");
   await expect(dialog).toContainText("✓ East stone");
@@ -488,7 +513,7 @@ test("village shops trade, remember a gift and return to the same door", async (
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   const gather = page.locator("#gather");
-  test.setTimeout(45_000);
+  test.setTimeout(75_000);
   const shop = page.locator("#shop");
   const market = page.locator("#market");
   const tap = (name: string) =>
@@ -498,6 +523,7 @@ test("village shops trade, remember a gift and return to the same door", async (
   await expect(gather).toHaveText("Pick up plant fiber");
   await gather.tap();
   await expect(page.locator("#hotbar button").nth(1)).toHaveText("1");
+  await travel(page, "mira");
   await page.screenshot({ path: info.outputPath("village.png") });
   await page.keyboard.press("t");
   await tap("Enter Moon Market");
@@ -513,12 +539,14 @@ test("village shops trade, remember a gift and return to the same door", async (
   await page.screenshot({ path: info.outputPath("trading.png") });
   await page.keyboard.press("Escape");
   await tap("Leave");
-  await expect(page.locator("#position")).toHaveText("X 4104");
+  await expect(page.locator("#position")).toHaveText("X 3816");
+  await travel(page, "meadow");
   await expect(gather).toHaveText("Gather plant fiber", { timeout: 9000 });
   await gather.tap();
   await expect(gather).toHaveText("Pick up plant fiber");
   await gather.tap();
   await expect(page.locator("#hotbar button").nth(1)).toHaveText("1");
+  await travel(page, "mira");
   await page.keyboard.press("t");
   await tap("Enter Moon Market");
   await expect(shop).toBeVisible();
@@ -531,13 +559,16 @@ test("village shops trade, remember a gift and return to the same door", async (
   await expect(market).toContainText("Neighbor");
   await page.keyboard.press("Escape");
   await tap("Leave");
-  await expect(page.locator("#position")).toHaveText("X 4104");
+  await expect(page.locator("#position")).toHaveText("X 3816");
+  await travel(page, "meadow");
   await expect(gather).toHaveText("Gather plant fiber", { timeout: 9000 });
   await gather.tap();
   await expect(gather).toHaveText("Pick up plant fiber");
   await gather.tap();
   await expect(page.locator("#hotbar button").nth(1)).toHaveText("1");
   await page.setViewportSize({ width: 844, height: 390 });
+  await travel(page, "bram");
+  await page.screenshot({ path: info.outputPath("willowbrook.png") });
   await page.keyboard.press("q");
   await tap("Talk to Bram");
   await tap("Enter Ember Forge");
@@ -548,9 +579,8 @@ test("village shops trade, remember a gift and return to the same door", async (
   await page.screenshot({ path: info.outputPath("smith.png") });
   await page.keyboard.press("Escape");
   await tap("Leave");
-  await expect(page.locator("#position")).toHaveText("X 4104");
-  await page.keyboard.press("r");
-  await expect(page.locator("#position")).toHaveText("X 3864");
+  await expect(page.locator("#position")).toHaveText("X 3912");
+  await travel(page, "elara");
   await page.keyboard.press("t");
   await tap("Enter Dew Apothecary");
   await expect(shop).toHaveText("Dew Apothecary");
@@ -563,10 +593,8 @@ test("village shops trade, remember a gift and return to the same door", async (
   await page.screenshot({ path: info.outputPath("apothecary.png") });
   await page.keyboard.press("Escape");
   await tap("Leave");
-  await expect(page.locator("#position")).toHaveText("X 3864");
-  // The shared dungeon may still be cleared from another expedition.
-  await page.locator("#explore").tap();
-  await expect(page.locator("#position")).toHaveText("X 4104");
+  await expect(page.locator("#position")).toHaveText("X 3720");
+  await travel(page, "meadow");
   await page.keyboard.down("ArrowRight");
   await expect(page.locator("#position")).toHaveText("X 4170");
   await page.keyboard.press("Space");
@@ -580,4 +608,79 @@ test("village shops trade, remember a gift and return to the same door", async (
   await potion.tap();
   await expect(page.locator("#stats")).toContainText("100 HP");
   await expect(potion).toBeHidden();
+});
+
+test("farm a plot, furnish it, cook soup and sell the remaining carrot", async ({
+  page,
+}, info) => {
+  test.setTimeout(45_000);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const gather = page.locator("#gather");
+  const map = page.locator("#travel");
+  const dialog = page.locator("#atlas");
+  const tap = (name: string) =>
+    page.getByRole("button", { name, exact: true }).tap();
+  await expect(gather).toHaveText("Gather plant fiber");
+  await gather.tap();
+  await expect(gather).toHaveText("Pick up plant fiber");
+  await gather.tap();
+  await expect(page.locator("#hotbar button").nth(1)).toHaveText("1");
+  await map.tap();
+  await expect(dialog).toContainText("Willowbrook");
+  await page.screenshot({ path: info.outputPath("map.png") });
+  await dialog
+    .locator(".route")
+    .filter({ hasText: "Available farmland" })
+    .tap();
+  const tend = page.locator("#tend");
+  await expect(tend).toHaveText("Claim plot 1");
+  await tend.tap();
+  await tap("Claim free plot");
+  await expect(dialog).toBeHidden();
+  await page.keyboard.press("g");
+  await tap("Plant carrot in left bed");
+  await tap("Water · 8s");
+  await tap("Plant pumpkin in right bed");
+  await tap("Water · 18s");
+  await dialog.getByRole("button", { name: pickFruit }).tap();
+  await expect(dialog).toContainText("Fruit picked.");
+  await expect(dialog.getByRole("button", { name: pickFruit })).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("garden.png") });
+  await tap("Furniture");
+  await dialog
+    .locator(".farm-line")
+    .filter({ hasText: "Planter" })
+    .getByRole("button")
+    .tap();
+  await expect(dialog).toContainText("Pack up");
+  await tap("Garden");
+  await expect(dialog.getByText("Harvest ×2").first()).toBeVisible({
+    timeout: 12_000,
+  });
+  await page.keyboard.press("Escape");
+  await page.screenshot({ path: info.outputPath("farm.png") });
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.screenshot({ path: info.outputPath("homestead.png") });
+  await tend.tap();
+  await dialog.getByText("Harvest ×2").first().tap();
+  await expect(dialog).toBeHidden();
+  await tend.tap();
+  await tap("Kitchen");
+  const soup = dialog.locator(".farm-line").filter({ hasText: "Carrot soup" });
+  await soup.getByText("Cook").tap();
+  await expect(soup).toContainText("×1");
+  await page.screenshot({ path: info.outputPath("kitchen.png") });
+  await soup.getByText("Eat").tap();
+  await expect(page.locator("#meal")).toContainText("+2 ATK");
+  await travel(page, "mira");
+  await page.screenshot({ path: info.outputPath("town.png") });
+  await tap("Talk · Mira");
+  await tap("Enter Moon Market");
+  await page.locator("#shop").tap();
+  await tap("Sell Carrot");
+  await expect(page.locator("#market")).toContainText("2 gold");
+  expect(errors).toEqual([]);
 });

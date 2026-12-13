@@ -70,6 +70,13 @@ function shelves(
     }
   }
 }
+export function facade(scene: Phaser.Scene, id: Villager) {
+  return scene.add
+    .image(guides[id].x, 0, fronts[id])
+    .setOrigin(0.5, 1)
+    .setScale(1.25)
+    .setDepth(0.4);
+}
 function room(scene: Phaser.Scene, id: Villager) {
   const { x } = shops[id];
   const hue = accents[id];
@@ -162,14 +169,7 @@ export function storefronts(scene: Phaser.Scene) {
       repeat: -1,
     });
   }
-  const rooms = villagers.map((id) => {
-    const guide = guides[id];
-    scene.add
-      .image(guide.x, guide.y, fronts[id])
-      .setOrigin(0.5, 1)
-      .setDepth(0.4);
-    return { id, show: room(scene, id) };
-  });
+  const rooms = villagers.map((id) => ({ id, show: room(scene, id) }));
   return (current?: Villager) => {
     for (const entry of rooms) {
       entry.show(entry.id === current);

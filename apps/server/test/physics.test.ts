@@ -1,10 +1,25 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Direction } from "@rpg/protocol";
-import { COLUMNS, FLOOR, Player, ROWS, TILE, WORLD_WIDTH } from "@rpg/protocol";
+import {
+  atGate,
+  COLUMNS,
+  destination,
+  FLOOR,
+  lots,
+  nearby,
+  Player,
+  plotAt,
+  ROWS,
+  surfaceY,
+  TILE,
+  villagers,
+  WORLD_WIDTH,
+} from "@rpg/protocol";
 import { defaults } from "../src/character.ts";
 import type { Body } from "../src/physics.ts";
 import { jump, advance as simulate } from "../src/physics.ts";
+import { ride, skyline } from "../src/routes.ts";
 import type { Terrain } from "../src/terrain.ts";
 import { colliders, generate } from "../src/terrain.ts";
 
@@ -69,6 +84,8 @@ function spawn(x: number) {
       laureate: false,
       edge: 0,
       lining: 0,
+      meal: "",
+      fedUntil: 0,
       swing: 0,
       healWait: 0,
       x,
@@ -156,4 +173,58 @@ test("shaft platforms allow descending, jumping back up and crossing a chunk bou
     }
     assert.equal(body.player.y, top + 2 * TILE * i);
   }
+});
+
+test("every map route lands on solid ground on old and new world seeds", () => {
+  for (const seed of ["maanweide-1", "first-meadow", "other", "test"]) {
+    const grid = colliders(generate(seed).tiles);
+    const heights = skyline(grid);
+    const body = { ...spawn(4104), axis: 1 };
+    const { player } = body;
+    for (let plot = 1; plot <= lots.length; plot += 1) {
+      assert.equal(ride(body, plot, heights), "");
+      assert.equal(body.axis, 0);
+      assert.equal(plotAt(player.x), plot);
+      assert.equal(player.x, destination(plot));
+      simulate(body, 0, 100, grid);
+      assert.ok(player.grounded);
+      assert.equal(player.y, surfaceY(heights, player.x));
+    }
+    for (const id of villagers) {
+      assert.equal(ride(body, id, heights), "");
+      simulate(body, 0, 100, grid);
+      assert.ok(nearby(player, id));
+    }
+    assert.equal(ride(body, "hollow", heights), "");
+    simulate(body, 0, 100, grid);
+    assert.ok(atGate(player));
+    assert.equal(ride(body, "meadow", heights), "");
+    assert.equal(player.x, 4104);
+    assert.equal(player.y, FLOOR);
+    assert.equal(atGate(player), false);
+    assert.equal(
+      villagers.some((id) => nearby(player, id)),
+      false
+    );
+  }
+});
+test("map travel rejects forged coordinates, bad plot ids and dungeon escapes", () => {
+  const body = { ...spawn(4104), axis: 0 };
+  const heights = skyline(terrain);
+  for (const invalid of [
+    { x: 3432, y: 384 },
+    "forge",
+    0,
+    lots.length + 1,
+    1.2,
+  ]) {
+    assert.ok(ride(body, invalid, heights));
+  }
+  assert.equal(body.player.x, 4104);
+  jump(body);
+  assert.ok(ride(body, "bram", heights));
+  body.player.grounded = true;
+  body.player.y = 2016;
+  assert.ok(ride(body, 1, heights));
+  assert.equal(body.player.y, 2016);
 });

@@ -14,8 +14,12 @@ import {
   DEPTH,
   DRESS,
   DRESSED,
+  destination,
+  FARM,
+  FARMED,
   FLOOR,
   GATHER,
+  gateX,
   HEAL,
   HOLLOW,
   INVENTORY,
@@ -26,6 +30,8 @@ import {
   QUEST,
   READY,
   ROOM,
+  ROUTE,
+  ROUTED,
   STREAM,
   shops,
   TILE,
@@ -52,7 +58,7 @@ async function until(condition: () => boolean) {
 }
 
 test("two clients see only server-authoritative movement and departure", {
-  timeout: 12_000,
+  timeout: 18_000,
 }, async (context) => {
   const server = createGameServer();
   await server.listen(0, "127.0.0.1");
@@ -265,12 +271,6 @@ test("two clients see only server-authoritative movement and departure", {
   first.send(QUEST, { id: "mira", action: "claim", xp: 999 });
   await until(() => entries.length === 2);
   assert.ok(entries[1]?.error);
-  await delay(240);
-  first.send(QUEST, { id: "mira", action: "accept" });
-  await until(() => entries[2]?.book.mira === "active");
-  assert.equal(observedBook.length, 1);
-  assert.equal(observedBook[0]?.book.mira, "available");
-  assert.equal(observed()?.xp, 0);
   first.send(MOVE, 1);
   await until(() => position() > start);
   await until(() => (observed()?.frame ?? 0) >= 6);
@@ -296,6 +296,53 @@ test("two clients see only server-authoritative movement and departure", {
   const resting = fox();
   assert.ok(resting);
   assert.ok(Math.abs(resting.foxX - position() - 22) < 1);
+  const results: string[] = [];
+  for (const client of [first, second]) {
+    client.onMessage<string>(ROUTED, (error) => assert.equal(error, ""));
+    client.onMessage<string>(FARMED, (reply) => results.push(reply));
+    client.send(ROUTE, 1);
+  }
+  await until(
+    () =>
+      position() === destination(1) &&
+      first.state.players.get(second.sessionId)?.x === destination(1)
+  );
+  first.send(FARM, { action: "claim", plot: 1 });
+  second.send(FARM, { action: "claim", plot: 1 });
+  await until(
+    () =>
+      results.length === 2 &&
+      first.state.plots.size === 1 &&
+      second.state.plots.size === 1
+  );
+  assert.equal(results.filter((reply) => !reply).length, 1);
+  assert.equal(bags.filter((bag) => bag.deed === 1).length, 1);
+  const owner = bags[0]?.deed ? first : second;
+  const visitor = owner === first ? second : first;
+  await delay(260);
+  owner.send(FARM, { action: "plant", plot: 1, bed: "left", crop: "pumpkin" });
+  visitor.send(FARM, { action: "pick", plot: 1 });
+  visitor.send(FARM, { action: "harvest", plot: 1, bed: "left", now: 99_999 });
+  await until(
+    () =>
+      results.length === 5 && visitor.state.plots.get("1")?.left === "pumpkin"
+  );
+  assert.equal(results.filter((reply) => !reply).length, 2);
+  assert.equal("owner" in (visitor.state.plots.get("1") ?? {}), false);
+  await delay(160);
+  first.send(ROUTE, "mira");
+  second.send(ROUTE, "hollow");
+  await until(
+    () =>
+      position() === destination("mira") &&
+      second.state.players.get(second.sessionId)?.x === gateX
+  );
+  await delay(240);
+  first.send(QUEST, { id: "mira", action: "accept" });
+  await until(() => entries[2]?.book.mira === "active");
+  assert.equal(observedBook.length, 1);
+  assert.equal(observedBook[0]?.book.mira, "available");
+  assert.equal(observed()?.xp, 0);
   second.send(HOLLOW, { action: "open", item: "thorn" });
   second.send(HOLLOW, "open");
   second.send(HOLLOW, "gate");

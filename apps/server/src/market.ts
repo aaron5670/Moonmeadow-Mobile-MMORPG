@@ -5,6 +5,7 @@ import {
   nearby,
   potionHp,
   price,
+  produce,
   resale,
   shopAt,
   shops,
@@ -56,6 +57,12 @@ function validate(
     if ((bag[item] ?? 0) >= 3) {
       return "Fully upgraded.";
     }
+  } else if (
+    deal.action === "sell" &&
+    id !== "bram" &&
+    produce.some((key) => key === item)
+  ) {
+    return "";
   } else if (!shop.stock.some((key) => key === item)) {
     return "Not stocked here.";
   }

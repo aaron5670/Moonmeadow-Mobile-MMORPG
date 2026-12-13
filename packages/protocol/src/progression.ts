@@ -55,8 +55,10 @@ export function damage(hero: {
   weapon: string;
   strength: number;
   edge?: number;
+  meal?: string;
 }) {
-  const bonus = hero.weapon ? (hero.edge ?? 0) : 0;
+  const bonus =
+    (hero.weapon ? (hero.edge ?? 0) : 0) + (hero.meal === "soup" ? 2 : 0);
   if (hero.weapon === "thorn") {
     return 8 + hero.strength + bonus;
   }
@@ -64,15 +66,16 @@ export function damage(hero: {
   const base = hero.weapon === "lunar" ? 5 : basic;
   return base + hero.strength + bonus;
 }
-export function defense(armor: string, lining = 0) {
-  const bonus = lining * 2;
+export function defense(armor: string, lining = 0, meal = "") {
+  const food = meal === "tart" ? 4 : 0;
+  const bonus = lining * 2 + food;
   if (armor === "shell") {
     return 16 + bonus;
   }
   if (armor === "scale") {
     return 12 + bonus;
   }
-  return armor === "woven" ? 5 + bonus : 0;
+  return armor === "woven" ? 5 + bonus : food;
 }
 export const ELITE_HP = 12;
 export const ELITE_XP = 30;

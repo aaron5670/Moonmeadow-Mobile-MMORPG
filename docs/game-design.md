@@ -10,7 +10,7 @@ Leave Moonmeadow because you saw something strange beyond the trees. Come home w
 
 This is the design interview for an original, mobile-first, side-view pixel RPG MMO. The questions are paraphrased. Each **Decision** records the player's chosen direction and original option letter. **Proposals** preserve ideas from the discussion for later evaluation. Names, numerical values, priorities and example scenarios remain provisional.
 
-**Playable today.** Moonmeadow supports multiplayer exploration, character customization, gathering, crafting, construction, wildlife and slime combat. Guests keep their inventory, equipment, XP and stat choices. Crystal Hollow is a shared underground expedition with Gloomwing, Shardback and Elder Bloom. Each guest can claim two unique equipment rewards. Mira, Bram and Elara offer a meadow survey and two dungeon quests. Their shops let players trade gathered goods for gold, buy potions, improve equipment and earn discounts through gifts. A private journal records progress and all three turn-ins earn a public star. The first classless progression path pairs swords and armor with Strength and Vitality upgrades. See [the play guide](../README.md) for current balance and [architecture](architecture.md) for persistence and room boundaries.
+**Playable today.** Moonmeadow supports multiplayer exploration, character customization, gathering, crafting, construction, wildlife and slime combat. Guests keep their inventory, equipment, XP and stat choices. Crystal Hollow is a shared underground expedition with Gloomwing, Shardback and Elder Bloom. Each guest can claim two unique equipment rewards. Mira, Bram and Elara offer a meadow survey and two dungeon quests. Their shops let players trade gathered goods for gold, buy potions, improve equipment and earn discounts through gifts. The trail leads west through Willowbrook to 13 shared homesteads and east to the dungeon gate. Players can claim land, grow carrots and pumpkins, pick seasonal fruit, decorate a yard, cook meals with temporary combat bonuses and sell produce in town. A private journal records progress and all three turn-ins earn a public star. The first classless progression path pairs swords and armor with Strength and Vitality upgrades. See [the play guide](../README.md) for current balance and [architecture](architecture.md) for persistence and room boundaries.
 
 ## Find a decision
 
@@ -146,6 +146,8 @@ This is the design interview for an original, mobile-first, side-view pixel RPG 
 ## 15. How should the same adventure work across screens?
 
 **Decision C.** Support fully adaptive portrait and landscape play, minimalist contextual controls, dynamic camera behavior and seamless cross-platform progression.
+
+**Mobile play follow-up, 13 December 2026.** Offer an installable web app with fullscreen play where supported. Keep the world visible during combat. Holding a direction and tapping Attack repeatedly must leave the browser zoom unchanged and the controls free of text selection.
 
 **Proposals.** Give a climber more visibility above them and a runner more room ahead. Near a Moonstone, offer an interaction where a permanent extra button would otherwise occupy the screen. Preserve the player's activity through rotation. Continuing on another device requires persistent identity and saved progress, which requires linking the browser guest to a recoverable account.
 

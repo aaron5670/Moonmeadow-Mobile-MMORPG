@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { JournalUpdate } from "@rpg/protocol";
-import { blankJournal, DEPTH, ENTRY, Player } from "@rpg/protocol";
+import { blankJournal, guides, Player } from "@rpg/protocol";
 import { adventures } from "../src/quests.ts";
 
 test("relic quests honor existing treasures, range, failed saves and duplicate requests", async () => {
@@ -23,8 +23,8 @@ test("relic quests honor existing treasures, range, failed saves and duplicate r
   const relic = { thorn: 1 };
   quests.act(accept, relic, 0);
   assert.ok(updates.at(-1)?.error);
-  hero.x = ENTRY;
-  hero.y = DEPTH;
+  hero.x = guides.elara.x;
+  hero.y = 320;
   quests.act(claim, relic, 250);
   assert.equal(writes, 0);
   quests.act(accept, relic, 500);

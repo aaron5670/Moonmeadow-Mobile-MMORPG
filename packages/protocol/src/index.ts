@@ -1,16 +1,19 @@
 import type { SchemaType } from "@colyseus/schema";
 import { schema, t } from "@colyseus/schema";
 import { z } from "zod";
+import type { goodsFromFarm } from "./farm.ts";
+import { Plot } from "./farm.ts";
 import type { RELICS } from "./hollow.ts";
 import type { extras } from "./market.ts";
 import type { INGREDIENTS } from "./progression.ts";
 import { GEAR, trainIntent } from "./progression.ts";
 
+export * from "./farm.ts";
 export * from "./hollow.ts";
 export * from "./market.ts";
 export * from "./progression.ts";
 export * from "./quests.ts";
-export const ROOM = "meadow_v14";
+export const ROOM = "meadow_v15";
 export const TILE = 16;
 export const COLUMNS = 512;
 export const ROWS = 128;
@@ -84,6 +87,8 @@ export const Player = schema(
     laureate: t.boolean(),
     edge: t.uint8(),
     lining: t.uint8(),
+    meal: t.string(),
+    fedUntil: t.uint32(),
     swing: t.int8(),
     healWait: t.uint8(),
     weapon: t.string(),
@@ -110,7 +115,8 @@ export type Inventory = Partial<
     | (typeof INGREDIENTS)[number]
     | Product
     | (typeof RELICS)[number]
-    | (typeof extras)[number],
+    | (typeof extras)[number]
+    | (typeof goodsFromFarm)[number],
     number
   >
 >;
@@ -189,6 +195,9 @@ export const World = schema(
     tell: t.string(),
     aim: t.number(),
     pulse: t.uint16(),
+    plots: t.map(Plot),
+    skyline: t.string(),
+    epoch: t.uint32(),
   },
   "World"
 );

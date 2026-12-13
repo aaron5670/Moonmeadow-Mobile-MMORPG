@@ -11,62 +11,167 @@
     <link href="/src/style.css" rel="stylesheet">
     <link href="/src/quests.css" rel="stylesheet">
     <link href="/src/market.css" rel="stylesheet">
+    <link href="/src/farm.css" rel="stylesheet">
+    <link href="/src/hud.css" rel="stylesheet">
+    <meta content="#161531" name="theme-color">
+    <meta
+      content="black-translucent"
+      name="apple-mobile-web-app-status-bar-style"
+    >
+    <link href="/manifest.webmanifest" rel="manifest">
+    <link href="/assets/moonfox-180.png" rel="apple-touch-icon" sizes="180x180">
+    <link href="/assets/moonfox-192.png" rel="icon" type="image/png">
   </head>
   <body>
-    <main aria-label="Moonmeadow" id="game"></main>
-    <header>
-      <strong>Moonmeadow</strong><output id="status">Connecting…</output
-      ><span id="position"></span>
-    </header>
-    <div id="vitals">
-      <div>
-        <span id="stats"></span
-        ><progress aria-label="Health" id="hp" max="100" value="100"></progress>
+    <div id="play">
+      <main aria-label="Moonmeadow" id="game"></main>
+      <div id="vitals">
+        <button
+          aria-label="Customize character"
+          disabled
+          id="edit"
+          type="button"
+        >
+          <span aria-hidden="true" id="icon"></span>
+        </button>
+        <div>
+          <span id="stats"></span>
+          <progress
+            aria-label="Health"
+            id="hp"
+            max="100"
+            value="100"
+          ></progress>
+        </div>
       </div>
-      <button disabled id="heal" title="Heal (H)" type="button">+ Heal</button>
+      <div id="recovery">
+        <button disabled hidden id="heal" title="Heal (H)" type="button">
+          + Heal
+        </button>
+        <button
+          aria-label="Drink potion"
+          hidden
+          id="drink"
+          title="Drink potion (P)"
+          type="button"
+        ></button>
+      </div>
+      <div id="tools">
+        <button hidden id="travel" title="Travel map (M)" type="button">
+          Travel map
+        </button>
+        <button
+          aria-label="Journal"
+          disabled
+          id="journal"
+          title="Journal (Q)"
+          type="button"
+        ></button>
+        <button
+          aria-label="Backpack"
+          id="bag"
+          title="Backpack (I)"
+          type="button"
+        ></button>
+        <button
+          aria-haspopup="dialog"
+          aria-label="Game menu"
+          id="menu"
+          title="Game menu"
+          type="button"
+        ></button>
+      </div>
+      <div id="messages">
+        <div id="connection" role="status">Connecting…</div>
+        <div id="notice" role="status"></div>
+        <div hidden id="encounter" role="status"></div>
+        <div hidden id="treasure" role="status"></div>
+        <div hidden id="meal" role="status"></div>
+        <div id="trade-error" role="status"></div>
+      </div>
+      <div hidden id="fallen" role="status">Returning to Moonmeadow…</div>
+      <div id="nearby">
+        <div>
+          <button
+            hidden
+            id="explore"
+            title="Interact (R)"
+            type="button"
+          ></button>
+          <button hidden id="tend" title="Homestead (G)" type="button"></button>
+          <button hidden id="talk" title="Talk (T)" type="button"></button>
+          <button hidden id="shop" title="Shop (B)" type="button"></button>
+        </div>
+        <div>
+          <button hidden id="lamp" type="button">Lantern</button>
+          <button hidden id="gather" type="button"></button>
+          <button hidden id="leave-shop" title="Leave shop (X)" type="button">
+            Leave
+          </button>
+        </div>
+      </div>
+      <nav aria-label="Movement" class="pad">
+        <button aria-label="Left" id="left" type="button">◀</button>
+        <button aria-label="Right" id="right" type="button">▶</button>
+      </nav>
+      <fieldset aria-label="Materials" id="hotbar"></fieldset>
+      <div class="pad" id="actions">
+        <button disabled id="attack" title="Attack (J)" type="button">
+          Attack
+        </button>
+        <button aria-label="Jump" id="jump" type="button">▲</button>
+      </div>
     </div>
-    <button disabled id="attack" title="Attack (J)" type="button">
-      Attack
-    </button>
-    <button hidden id="explore" title="Interact (R)" type="button"></button>
-    <div hidden id="encounter" role="status"></div>
-    <div hidden id="treasure" role="status"></div>
-    <div hidden id="fallen" role="status">Returning to Moonmeadow…</div>
-    <nav aria-label="Movement">
-      <button aria-label="Left" id="left" type="button">◀</button>
-      <button aria-label="Right" id="right" type="button">▶</button>
-    </nav>
-    <button aria-label="Jump" id="jump" type="button">▲</button>
-    <button aria-label="Customize character" disabled id="edit" type="button">
-      <span aria-hidden="true" id="icon"></span>
-    </button>
-    <button hidden id="lamp" type="button">Lantern</button>
-    <button hidden id="gather" type="button"></button>
-    <fieldset aria-label="Materials" id="hotbar"></fieldset>
-    <button aria-label="Backpack" id="bag" title="Backpack (I)" type="button">
-      Backpack
-    </button>
-    <button
-      aria-label="Journal"
-      disabled
-      id="journal"
-      title="Journal (Q)"
-      type="button"
-    >
-      <span>Journal</span>
-    </button>
-    <button hidden id="shop" title="Shop (B)" type="button"></button>
-    <button hidden id="leave-shop" title="Leave shop (X)" type="button">
-      Leave
-    </button>
-    <button
-      aria-label="Drink potion"
-      hidden
-      id="drink"
-      title="Drink potion (P)"
-      type="button"
-    ></button>
-    <div id="trade-error" role="status"></div>
+    <dialog aria-labelledby="menu-title" id="options">
+      <form class="topline" method="dialog">
+        <h1 id="menu-title">Moonmeadow</h1>
+        <button aria-label="Close" type="submit">×</button>
+      </form>
+      <div class="topline">
+        <output id="status">Connecting…</output><span id="position"></span>
+      </div>
+      <section aria-labelledby="audio-title" id="audio">
+        <div>
+          <h2 id="audio-title">Audio</h2>
+          <label><input id="mute" type="checkbox">Mute all</label>
+        </div>
+        <label
+          >Music<input id="music" step="5" type="range" value="45"><span
+            aria-hidden="true"
+          ></span></label
+        >
+        <label
+          >Sound effects<input
+            id="effects"
+            step="5"
+            type="range"
+            value="70"
+          ><span aria-hidden="true"></span></label
+        >
+      </section>
+      <button hidden id="fullscreen" type="button">Enter fullscreen</button>
+      <button hidden id="install" type="button">Install Moonmeadow</button>
+      <details id="install-help">
+        <summary>Add to Home Screen</summary>
+        <p>
+          On iPhone, tap Share → Add to Home Screen. Turn on Open as Web App if
+          offered.
+        </p>
+        <p>
+          On Android, choose Install app or Add to Home Screen in your browser
+          menu.
+        </p>
+        <p>
+          Use the browser where you play. Another browser may start a new guest.
+          An internet connection is required.
+        </p>
+      </details>
+      <div id="display-message" role="status"></div>
+    </dialog>
+    <dialog aria-label="Travel and farming" id="atlas">
+      <div id="atlas-page"></div>
+      <div id="atlas-status" role="status"></div>
+    </dialog>
     <dialog aria-label="Shop" id="market">
       <div id="wares"></div>
       <div id="receipt" role="status"></div>
@@ -86,12 +191,12 @@
         <button aria-pressed="false" id="gear" type="button">Gear</button>
       </div>
       <ul></ul>
+      <small id="pantry"></small>
       <fieldset aria-label="Equipment" hidden id="equipment"></fieldset>
       <section aria-label="Recipes" hidden id="recipes"></section>
       <div id="work-message" role="status"></div>
       <button hidden id="pack" type="button">Pack up</button>
     </dialog>
-    <div id="notice" role="status"></div>
     <dialog aria-labelledby="wardrobe-title" id="wardrobe">
       <form id="look">
         <div class="topline">

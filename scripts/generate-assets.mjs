@@ -5,6 +5,7 @@ const out = ".tools/rendered";
 for (const source of [
   "scout",
   "adventurers",
+  "mobile",
   "terrain",
   "materials",
   "workshop",
@@ -14,6 +15,8 @@ for (const source of [
   "hollow",
   "villagers",
   "village",
+  "farm",
+  "valley",
 ]) {
   execFileSync(
     process.execPath,
@@ -31,6 +34,29 @@ mkdirSync("apps/client/public/assets", { recursive: true });
 for (const name of [
   "scout",
   "guest",
+  "cottage",
+  "valley",
+  "spring",
+  "summer",
+  "autumn",
+  "winter",
+  "soup",
+  "tart",
+  "bench",
+  "planter",
+  "sprout",
+  "carrot",
+  "pumpkin",
+  "cherry",
+  "peach",
+  "apple",
+  "pear",
+  "moonfox-180",
+  "moonfox-192",
+  "moonfox-512",
+  "rucksack",
+  "journal",
+  "map",
   "market",
   "forge",
   "clinic",
@@ -62,6 +88,19 @@ for (const name of [
 // Render only transparent effects, without the PixelFX demo actor.
 const fx = ".tools/pixelfx";
 for (const [id, palette] of /** @type {const} */ ([
+  [
+    "nature/healing-bloom",
+    [
+      "#0c1828",
+      "#19413c",
+      "#237553",
+      "#49ae67",
+      "#8fe86a",
+      "#cef77f",
+      "#fff8ab",
+      "#fffde5",
+    ],
+  ],
   [
     "pickups/coin-spin",
     [

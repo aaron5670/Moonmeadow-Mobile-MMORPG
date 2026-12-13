@@ -71,6 +71,9 @@ export async function initialize(sql: ISql, schema = "moonfall") {
   await sql`create index if not exists rewards_guest on ${sql(`${schema}.rewards`)}(guest_id)`;
   await sql`create table if not exists ${sql(`${schema}.buildings`)} (
     node integer primary key, owner uuid not null references ${guests}(id), item text not null)`;
+  await sql`create table if not exists ${sql(`${schema}.homesteads`)} (
+    plot smallint primary key,owner uuid unique not null references ${guests}(id),
+    revision integer not null default 1, garden jsonb not null)`;
   const existing = await sql`select 1 from ${worlds} where id='maanweide'`;
   if (existing.length) {
     return;

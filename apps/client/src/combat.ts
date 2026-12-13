@@ -4,6 +4,14 @@ import Phaser from "phaser";
 
 type Hero = InstanceType<typeof Player>;
 const sheets = {
+  "healing-bloom": {
+    frameWidth: 124,
+    frameHeight: 120,
+    end: 99,
+    x: 62,
+    y: 108,
+    scale: 0.46,
+  },
   "quest-complete": {
     frameWidth: 204,
     frameHeight: 92,
@@ -187,6 +195,7 @@ export function combatHud(
   const heal = document.querySelector<HTMLButtonElement>("#heal");
   const hp = document.querySelector<HTMLProgressElement>("#hp");
   const stats = document.querySelector("#stats");
+  const experience = document.createElement("span");
   const fallen = document.querySelector<HTMLElement>("#fallen");
   if (!(attack && heal && hp && stats && fallen)) {
     throw new Error("Missing combat controls");
@@ -218,6 +227,8 @@ export function combatHud(
     fallen.hidden = true;
     attack.disabled = true;
     heal.disabled = true;
+    heal.hidden = true;
+    stats.textContent = "";
   };
   signal.addEventListener("abort", reset, { once: true });
   function drawSlimes(world: WorldState, self: Hero, time: number) {
@@ -243,20 +254,20 @@ export function combatHud(
     draw(world: WorldState, self: Hero, time: number) {
       drawSlimes(world, self, time);
       const label = `${self.hp} HP · ${self.xp} XP`;
-      if (stats.textContent !== label) {
-        stats.textContent = label;
-        hp.max = maxHealth(self);
+      const maximum = maxHealth(self);
+      if (stats.textContent !== label || hp.max !== maximum) {
+        experience.textContent = ` · ${self.xp} XP`;
+        stats.replaceChildren(`${self.hp} HP`, experience);
+        hp.max = maximum;
         hp.value = self.hp;
+        heal.hidden = !self.hp || self.hp >= hp.max;
         fallen.hidden = self.hp !== 0;
         if (self.hp === 0) {
           document.querySelector<HTMLDialogElement>("dialog[open]")?.close();
         }
       }
       disable(attack, !(self.hp && self.grounded) || self.swing !== 0);
-      disable(
-        heal,
-        !self.hp || self.hp === maxHealth(self) || self.healWait > 0
-      );
+      disable(heal, !self.hp || self.hp === maximum || self.healWait > 0);
       const text = self.healWait ? `${self.healWait}s` : "+ Heal";
       if (heal.textContent !== text) {
         heal.textContent = text;

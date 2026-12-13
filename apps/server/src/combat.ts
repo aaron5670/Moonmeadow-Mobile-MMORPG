@@ -35,49 +35,48 @@ type Timers = ReturnType<typeof fighter>;
 
 function nests(world: WorldState, terrain: Terrain) {
   const result: Nest[] = [];
-  for (const side of [-1, 1]) {
-    for (let distance = 7; distance < COLUMNS / 2 - 2; distance += 24) {
-      const column = COLUMNS / 2 + side * distance;
-      let row = 0;
-      while (terrain(column, row) === "0") {
-        row += 1;
-      }
-      const grass = (x: number) =>
-        terrain(x, row) === "1" || terrain(x, row) === "2";
-      if (!grass(column)) {
-        continue;
-      }
-      let left = column;
-      let right = column;
-      while (left > column - 5 && grass(left - 1)) {
-        left -= 1;
-      }
-      while (right < column + 5 && grass(right + 1)) {
-        right += 1;
-      }
-      const home = (column + 0.5) * TILE;
-      const elite = (distance - 7) % 72 === 24;
-      const slime = new Slime({
-        elite,
-        x: home,
-        y: row * TILE,
-        hp: elite ? ELITE_HP : SLIME_HP,
-        warning: false,
-        drop: false,
-      });
-      world.slimes.set(String(column), slime);
-      result.push({
-        slime,
-        home,
-        min: (left + 0.5) * TILE,
-        max: (right + 0.5) * TILE,
-        strike: 0,
-        ready: 0,
-        returnAt: 0,
-        token: "",
-        pending: false,
-      });
+  // The western bank is reserved for Willowbrook and its farms.
+  for (let distance = 7; distance < COLUMNS / 2 - 2; distance += 24) {
+    const column = COLUMNS / 2 + distance;
+    let row = 0;
+    while (terrain(column, row) === "0") {
+      row += 1;
     }
+    const grass = (x: number) =>
+      terrain(x, row) === "1" || terrain(x, row) === "2";
+    if (!grass(column)) {
+      continue;
+    }
+    let left = column;
+    let right = column;
+    while (left > column - 5 && grass(left - 1)) {
+      left -= 1;
+    }
+    while (right < column + 5 && grass(right + 1)) {
+      right += 1;
+    }
+    const home = (column + 0.5) * TILE;
+    const elite = (distance - 7) % 72 === 24;
+    const slime = new Slime({
+      elite,
+      x: home,
+      y: row * TILE,
+      hp: elite ? ELITE_HP : SLIME_HP,
+      warning: false,
+      drop: false,
+    });
+    world.slimes.set(String(column), slime);
+    result.push({
+      slime,
+      home,
+      min: (left + 0.5) * TILE,
+      max: (right + 0.5) * TILE,
+      strike: 0,
+      ready: 0,
+      returnAt: 0,
+      token: "",
+      pending: false,
+    });
   }
   return result;
 }
@@ -268,7 +267,7 @@ export function hurt(
   timers.immune = now + 900;
   hero.hp = Math.max(
     0,
-    hero.hp - Math.max(1, power - defense(hero.armor, hero.lining))
+    hero.hp - Math.max(1, power - defense(hero.armor, hero.lining, hero.meal))
   );
   if (!hero.hp) {
     hero.swing = 0;

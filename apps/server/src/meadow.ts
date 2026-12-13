@@ -10,6 +10,10 @@ import {
   DRESSED,
   direction,
   ELITE_XP,
+  FARM,
+  FARMED,
+  farmIntent,
+  foodSeconds,
   GATHER,
   gatheringIntent,
   HEAL,
@@ -25,14 +29,18 @@ import {
   nearLamp,
   PET,
   Player,
+  plotAt,
   QUEST,
   READY,
   REPLACED,
+  ROUTE,
+  ROUTED,
   SAVING,
   SLIME_XP,
   STREAM,
   standingTile,
   starter,
+  surfaceY,
   TILE,
   TRADE,
   TRADED,
@@ -46,6 +54,7 @@ import {
 import { animate, changeLook, defaults } from "./character.ts";
 import { Regions } from "./chunks.ts";
 import { combat, fighter, hurt } from "./combat.ts";
+import { homesteads } from "./farm.ts";
 import { gathering } from "./gathering.ts";
 import { barrier, carve, travel } from "./hollow.ts";
 import { dayTick, followFox, habitats } from "./life.ts";
@@ -54,6 +63,7 @@ import type { Body } from "./physics.ts";
 import { advance, jump } from "./physics.ts";
 import { train } from "./progression.ts";
 import { adventures } from "./quests.ts";
+import { ride, skyline } from "./routes.ts";
 import type { Runtime } from "./runtime.ts";
 import { checkpoint, safe } from "./saves.ts";
 import type { Point, Store } from "./storage.ts";
@@ -73,10 +83,12 @@ interface Actor extends Body {
   inventory: Inventory;
   inventoryTask: Promise<void> | undefined;
   nextEdit: number;
+  nextFarm: number;
   nextGate: number;
   nextGather: number;
   nextPickup: number;
   nextPotion: number;
+  nextRoute: number;
   nextTrade: number;
   nextWork: Record<Work["action"], number>;
   outside: Point | undefined;
@@ -101,6 +113,8 @@ export class Meadow extends Room<{ state: WorldState }> {
     tell: "",
     aim: 0,
     pulse: 0,
+    epoch: 0,
+    skyline: "",
   });
   override maxClients = 32;
   override maxMessagesPerSecond = 30;
@@ -110,6 +124,8 @@ export class Meadow extends Room<{ state: WorldState }> {
   private readonly regions;
   private readonly terrain;
   private readonly combat;
+  private readonly farms;
+  private farmVersion = -1;
   private readonly game: Runtime | undefined;
   private nextLight = 0;
   private harvestVersion = -1;
@@ -119,15 +135,31 @@ export class Meadow extends Room<{ state: WorldState }> {
   constructor(game?: Runtime) {
     super();
     this.game = game;
+    this.farms = game?.farms ?? homesteads();
     this.level = carve(game?.store.level ?? generate(worldSeed));
     this.workshop = game?.workshop ?? workshop(this.level);
     this.harvest = game?.gathering ?? gathering(this.level.props);
     this.regions = new Regions(this.level);
     this.terrain = colliders(this.level.tiles);
+    this.state.skyline = skyline(this.terrain);
     this.combat = combat(this.state, this.terrain);
   }
   override onCreate() {
     habitats(this.state, this.terrain);
+    this.onMessage(FARM, (client, raw: unknown) => this.farm(client, raw));
+    this.onMessage(ROUTE, (client, raw: unknown) => {
+      const body = this.bodies.get(client.sessionId);
+      if (!body?.connected) {
+        return;
+      }
+      const now = this.clock.elapsedTime;
+      if (body.inventoryTask || body.outside || now < body.nextRoute) {
+        client.send(ROUTED, "Wait a moment before travelling.");
+        return;
+      }
+      body.nextRoute = now + 350;
+      client.send(ROUTED, ride(body, raw, this.state.skyline));
+    });
     this.onMessage(TRADE, (client, raw: unknown) => this.trade(client, raw));
     this.onMessage(QUEST, (client, raw: unknown) => {
       const body = this.bodies.get(client.sessionId);
@@ -193,6 +225,8 @@ export class Meadow extends Room<{ state: WorldState }> {
   }
   private step(dt: number) {
     this.state.tick = dayTick(Date.now());
+    this.state.epoch = Math.floor(Date.now() / 1000);
+    this.farmVersion = this.farms.sync(this.farmVersion, this.state);
     this.buildVersion = this.workshop.sync(
       this.buildVersion,
       this.state.buildings
@@ -210,6 +244,10 @@ export class Meadow extends Room<{ state: WorldState }> {
     for (const body of this.bodies.values()) {
       if (!body.connected) {
         continue;
+      }
+      if (body.player.meal && body.player.fedUntil <= this.state.epoch) {
+        body.player.meal = "";
+        body.player.fedUntil = 0;
       }
       this.combat.updateHero(body.player, body.timers, this.clock.elapsedTime);
       if (!body.player.hp) {
@@ -262,6 +300,70 @@ export class Meadow extends Room<{ state: WorldState }> {
       }
     }
   };
+  private farm(client: Client, raw: unknown) {
+    const body = this.bodies.get(client.sessionId);
+    if (!body?.connected) {
+      return;
+    }
+    const parsed = farmIntent.safeParse(raw);
+    const now = this.clock.elapsedTime;
+    if (!parsed.success || body.inventoryTask || now < body.nextFarm) {
+      client.send(FARMED, "Try again in a moment.");
+      return;
+    }
+    body.nextFarm = now + 200;
+    const hero = body.player;
+    const intent = parsed.data;
+    if (
+      !(hero.hp && hero.grounded) ||
+      hero.y !== surfaceY(this.state.skyline, hero.x) ||
+      plotAt(hero.x) !== intent.plot
+    ) {
+      client.send(FARMED, "Stand on this plot first.");
+      return;
+    }
+    if (intent.action === "eat" && hero.meal) {
+      client.send(FARMED, "Finish your current meal first.");
+      return;
+    }
+    const account = body.account ?? {
+      id: client.sessionId,
+      writer: client.sessionId,
+    };
+    body.inventoryTask = this.farms
+      .apply(
+        account,
+        body.inventory,
+        intent,
+        hero.name,
+        Math.floor(Date.now() / 1000)
+      )
+      .then((result) => {
+        if (typeof result === "string") {
+          if (body.connected) {
+            body.client.send(FARMED, result);
+          }
+          return;
+        }
+        if (intent.action === "eat") {
+          hero.meal = intent.item;
+          hero.fedUntil = Math.floor(Date.now() / 1000) + foodSeconds;
+        }
+        body.inventory = result;
+        if (body.connected) {
+          body.client.send(INVENTORY, result);
+          body.client.send(FARMED, "");
+        }
+      })
+      .catch(() => {
+        if (body.connected) {
+          body.client.send(FARMED, "Farm save failed. Try again.");
+        }
+      })
+      .finally(() => {
+        body.inventoryTask = undefined;
+      });
+  }
   private trade(client: Client, raw: unknown) {
     const body = this.bodies.get(client.sessionId);
     if (!body?.connected) {
@@ -431,6 +533,12 @@ export class Meadow extends Room<{ state: WorldState }> {
           ? this.game.store.saveProfile(account.id, account.writer, next)
           : true
       );
+    }
+    if (work.action === "place" && body.player.y <= 480) {
+      const plot = plotAt(body.player.x);
+      if (plot && body.inventory.deed !== plot) {
+        return Promise.resolve("Only the owner can build on farmland.");
+      }
     }
     if (body.outside && (work.action === "place" || work.action === "pack")) {
       return Promise.resolve("Build outside the shop.");
@@ -655,6 +763,8 @@ export class Meadow extends Room<{ state: WorldState }> {
       hp: maxHealth(account?.profile ?? starter),
       xp: account?.xp ?? 0,
       laureate: false,
+      meal: "",
+      fedUntil: 0,
       edge: account?.inventory.edge ?? 0,
       lining: account?.inventory.lining ?? 0,
       swing: 0,
@@ -695,6 +805,8 @@ export class Meadow extends Room<{ state: WorldState }> {
       editing: false,
       stride: 0,
       nextEdit: 0,
+      nextFarm: 0,
+      nextRoute: 0,
       nextTrade: 0,
       nextPotion: 0,
       outside: undefined,

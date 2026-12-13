@@ -5,6 +5,7 @@ import {
   maxHealth,
   potionHp,
   price,
+  produce,
   resale,
   shopAt,
   shops,
@@ -14,7 +15,14 @@ import { storefronts } from "./interiors";
 
 type Hero = InstanceType<typeof Player>;
 type Submit = (deal: Trade) => void;
+const materials: readonly Goods[] = MATERIALS;
 const labels = {
+  carrot: "Carrot",
+  pumpkin: "Pumpkin",
+  apple: "Apple",
+  pear: "Pear",
+  peach: "Peach",
+  cherry: "Cherry",
   wood: "Wood",
   fiber: "Fiber",
   stone: "Stone",
@@ -42,9 +50,12 @@ function stock(id: Villager, item: Goods, bag: Inventory, submit: Submit) {
   const icon = node("span", "");
   if (item === "potion") {
     icon.className = "vial";
+  } else if (produce.some((key) => key === item)) {
+    icon.className = "vial";
+    icon.style.backgroundImage = `url("/assets/${item}.png")`;
   } else {
     icon.className = "material-icon";
-    icon.style.backgroundPositionX = `${-32 * MATERIALS.indexOf(item)}px`;
+    icon.style.backgroundPositionX = `${-32 * materials.indexOf(item)}px`;
   }
   const info = node("strong", `${labels[item]} ×${bag[item] ?? 0}`);
   if (item === "potion") {
@@ -62,7 +73,11 @@ function stock(id: Villager, item: Goods, bag: Inventory, submit: Submit) {
   );
   buy.setAttribute("aria-label", `Buy ${labels[item]}`);
   sell.setAttribute("aria-label", `Sell ${labels[item]}`);
-  row.append(icon, info, buy, sell);
+  row.append(icon, info);
+  if (!produce.some((key) => key === item)) {
+    row.append(buy);
+  }
+  row.append(sell);
   return row;
 }
 function forge(
@@ -183,6 +198,13 @@ export function marketHud(
         forge("lining", hero, bag, submit)
       );
     }
+    if (id !== "bram") {
+      for (const crop of produce) {
+        if (bag[crop]) {
+          services.append(stock(id, crop, bag, submit));
+        }
+      }
+    }
     services.append(friendship(id, bag, submit));
     panel.replaceChildren(bar, list, services);
   }
@@ -256,6 +278,7 @@ export function marketHud(
       const verb = deal.action === "buy" ? "Bought" : "Sold";
       status.textContent = `${verb} 1 ${labels[deal.item]}.`;
     }
+    return deal.action;
   }
   const use = () => {
     if (!(drink.hidden || drink.disabled)) {

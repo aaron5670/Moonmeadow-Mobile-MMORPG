@@ -1,0 +1,175 @@
+#pantry:not(:empty) {
+  display: block;
+  margin-top: 10px;
+  color: #ade5c7;
+}
+#inventory ul[hidden] + #pantry {
+  display: none;
+}
+#atlas {
+  box-sizing: border-box;
+  padding: 12px 14px;
+  font-size: 14px;
+  line-height: 1.35;
+}
+#atlas button,
+#atlas select {
+  width: auto;
+  min-height: 44px;
+  padding: 0 10px;
+  touch-action: pan-y;
+}
+#atlas select {
+  width: 100%;
+  font: inherit;
+  font-size: 16px;
+  color: #ede5ff;
+  background: #322d4b;
+  border: 1px solid #82739c;
+  border-radius: 7px;
+}
+#atlas .topline {
+  gap: 6px;
+  margin-bottom: 8px;
+}
+#atlas h1 {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+#atlas h2 {
+  margin: 6px 0;
+  font-size: 14px;
+  color: #ffce86;
+}
+#atlas small {
+  display: block;
+  font-size: 12px;
+  color: #d5c9eb;
+}
+#atlas .route,
+.farm-line {
+  box-sizing: border-box;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  height: auto;
+  padding: 7px;
+  margin-bottom: 7px;
+  text-align: left;
+  background: #332e53;
+  border: 1px solid #675b8a;
+  border-radius: 8px;
+}
+#atlas-page strong {
+  flex: 1;
+}
+#atlas img {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+#atlas .route span {
+  font-size: 22px;
+  color: #8ae3bf;
+}
+.farm-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 12px 0;
+}
+#atlas .farm-tabs button {
+  flex: 1;
+}
+#atlas button:disabled {
+  opacity: 0.55;
+}
+#atlas [aria-pressed="true"],
+#atlas .farm-line button,
+#atlas section > button:not(.route) {
+  color: #b5ffe2;
+  background: #21454d;
+  border-color: #7bc5af;
+}
+
+#atlas-status {
+  margin-top: 6px;
+  color: #b6f8c5;
+}
+#atlas-status:empty {
+  display: none;
+}
+#atlas-page section > small {
+  margin-bottom: 8px;
+}
+@media (max-width: 400px) {
+  #atlas {
+    padding: 9px;
+    font-size: 13px;
+  }
+  #atlas h1 {
+    font-size: 16px;
+  }
+  #atlas button {
+    padding: 0 6px;
+    font-size: 12px;
+  }
+  #atlas img {
+    width: 30px;
+    height: 30px;
+  }
+  .farm-line {
+    gap: 4px;
+    padding: 4px;
+  }
+}
+@media (orientation: landscape) and (min-width: 650px) {
+  .destinations {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+  #atlas {
+    padding: 8px 14px;
+  }
+  #atlas-page p {
+    margin: 5px 0;
+  }
+  .farm-tabs {
+    margin: 5px 0;
+  }
+  #atlas .farm-line {
+    padding: 4px;
+  }
+  #atlas .route {
+    padding: 4px;
+  }
+  #atlas .topline {
+    margin-bottom: 3px;
+  }
+}
+.valley {
+  position: relative;
+  aspect-ratio: 192 / 42;
+  margin: 6px 0;
+  image-rendering: pixelated;
+  background: url("/assets/valley.png") center / cover;
+  border-radius: 6px;
+}
+#atlas .valley span {
+  position: absolute;
+  top: 1px;
+  font-size: 17px;
+  color: #fff9b8;
+  text-shadow:
+    0 2px #321835,
+    1px 0 #321835,
+    -1px 0 #321835;
+  transform: translateX(-50%);
+}
+@media (max-height: 520px) {
+  .valley {
+    display: none;
+  }
+}

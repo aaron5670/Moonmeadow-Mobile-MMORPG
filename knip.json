@@ -3,6 +3,7 @@
   "workspaces": {
     ".": {
       "entry": ["scripts/*.mjs"],
+      "ignoreBinaries": ["ffmpeg"],
       "project": ["scripts/**/*.mjs", "e2e/**/*.ts"]
     },
     "apps/client": { "entry": ["src/main.ts!"], "project": ["src/**/*.ts!"] },

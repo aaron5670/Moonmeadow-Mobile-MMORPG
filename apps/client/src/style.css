@@ -3,7 +3,6 @@ body {
   overflow: hidden;
   font: bold 15px monospace;
   color: #fff6ce;
-  touch-action: none;
   background: #161531;
 }
 #game {
@@ -14,29 +13,11 @@ canvas {
   display: block;
   image-rendering: pixelated;
 }
-header,
-nav {
-  position: fixed;
-  left: max(16px, env(safe-area-inset-left));
-  display: flex;
-  gap: 12px;
-  align-items: center;
-}
-header {
-  top: max(14px, env(safe-area-inset-top));
-  padding: 9px 13px;
-  background: #171630dc;
-  border: 2px solid #736596;
-  box-shadow: 0 3px #100f26;
-}
 output {
   color: #81ecc6;
 }
 #position {
   color: #c4c6ec;
-}
-nav {
-  bottom: max(18px, env(safe-area-inset-bottom));
 }
 button {
   width: 60px;
@@ -53,39 +34,18 @@ button:where(:active) {
   background: #68548a;
   transform: translateY(3px);
 }
-#jump {
-  position: fixed;
-  right: max(16px, env(safe-area-inset-right));
-  bottom: max(18px, env(safe-area-inset-bottom));
-  width: 68px;
-  height: 64px;
-  background: #23515eda;
-  border-color: #a1dac3;
-}
-#jump:active {
-  background: #387475;
-}
-
-#edit {
-  position: fixed;
-  top: max(12px, env(safe-area-inset-top));
-  right: max(14px, env(safe-area-inset-right));
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 44px;
-  padding: 0;
-  background: #231e41;
-  border-color: #bb9cce;
-}
 #icon {
   display: block;
   transform: scale(1.6);
 }
 dialog {
+  inset: var(--top) var(--right) var(--bottom) var(--left);
+  box-sizing: border-box;
   width: min(390px, 94vw);
-  max-height: 94dvh;
+  max-width: calc(100vw - var(--left) - var(--right));
+  max-height: calc(100dvh - var(--top) - var(--bottom));
   padding: 0;
+  overflow-y: auto;
   color: #fff1ce;
   touch-action: pan-y;
   background: #201c3b;
@@ -119,6 +79,7 @@ dialog button {
   height: 44px;
   font: inherit;
   font-size: 13px;
+  touch-action: pan-y;
   box-shadow: none;
 }
 #cancel {
@@ -230,17 +191,6 @@ fieldset button[aria-pressed="true"] {
   border: 0;
   box-shadow: 0 3px #428b86;
 }
-@media (max-width: 365px) {
-  header {
-    left: 8px;
-    gap: 6px;
-    padding: 10px 7px;
-    font-size: 12px;
-  }
-  #edit {
-    right: 8px;
-  }
-}
 @media (orientation: landscape) and (min-width: 650px) {
   dialog {
     width: min(780px, 95vw);
@@ -274,45 +224,6 @@ fieldset button[aria-pressed="true"] {
   }
 }
 
-#lamp,
-#notice {
-  position: fixed;
-  right: max(16px, env(safe-area-inset-right));
-  bottom: calc(max(18px, env(safe-area-inset-bottom)) + 80px);
-  width: auto;
-  height: 44px;
-  padding: 0 12px;
-  font: bold 13px monospace;
-  color: #ffe09f;
-  background: #282340ed;
-}
-#notice {
-  top: 68px;
-  right: calc(max(16px, env(safe-area-inset-right)) + 84px);
-  bottom: auto;
-  height: auto;
-  padding: 8px;
-  pointer-events: none;
-}
-#notice:empty {
-  display: none;
-}
-
-#hotbar,
-#bag,
-#gather {
-  position: fixed;
-}
-
-#hotbar {
-  bottom: max(18px, env(safe-area-inset-bottom));
-  left: 50%;
-  display: flex;
-  gap: 5px;
-  width: max-content;
-  transform: translateX(-50%);
-}
-
 #hotbar button {
   position: relative;
   display: grid;
@@ -333,10 +244,6 @@ fieldset button[aria-pressed="true"] {
   background: url("/assets/materials.png") no-repeat;
   background-size: 128px 32px;
 }
-#hotbar button[data-empty="true"] .material-icon {
-  opacity: 0.45;
-}
-
 #hotbar button span:last-child {
   position: absolute;
   right: 3px;
@@ -346,26 +253,6 @@ fieldset button[aria-pressed="true"] {
   text-shadow:
     1px 1px #171630,
     -1px -1px #171630;
-}
-
-#bag,
-#gather {
-  right: max(16px, env(safe-area-inset-right));
-  width: auto;
-  height: 44px;
-  padding: 0 12px;
-  font: bold 13px monospace;
-}
-
-#bag {
-  top: calc(max(12px, env(safe-area-inset-top)) + 54px);
-}
-
-#gather {
-  bottom: calc(max(18px, env(safe-area-inset-bottom)) + 132px);
-  color: #172f39;
-  background: #92dec4;
-  border-color: #bff1d7;
 }
 
 #inventory {
@@ -404,18 +291,6 @@ fieldset button[aria-pressed="true"] {
 
 #inventory li span:last-child {
   color: #92dec4;
-}
-
-@media (max-width: 539px) {
-  #hotbar {
-    bottom: calc(max(18px, env(safe-area-inset-bottom)) + 70px);
-  }
-  #lamp {
-    bottom: calc(max(18px, env(safe-area-inset-bottom)) + 132px);
-  }
-  #lamp:not([hidden]) + #gather {
-    bottom: calc(max(18px, env(safe-area-inset-bottom)) + 184px);
-  }
 }
 
 #inventory #bag-pages {
@@ -508,22 +383,10 @@ fieldset button[aria-pressed="true"] {
   }
 }
 
-#vitals {
-  position: fixed;
-  top: calc(max(14px, env(safe-area-inset-top)) + 48px);
-  left: max(16px, env(safe-area-inset-left));
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  padding-left: 10px;
-  font-size: 12px;
-  background: #171630e6;
-  border-radius: 6px;
-}
 #hp {
   display: block;
-  width: 112px;
-  height: 9px;
+  width: 100%;
+  height: 8px;
   margin-top: 3px;
   background: #391d3b;
   border: 0;
@@ -537,31 +400,6 @@ fieldset button[aria-pressed="true"] {
 #hp::-moz-progress-bar {
   background: #ff7892;
 }
-#attack,
-#heal {
-  font: bold 14px monospace;
-}
-#heal {
-  width: 66px;
-  height: 44px;
-  padding: 0;
-  color: #a0f4ca;
-  border-color: #5eac9d;
-}
-#attack {
-  position: fixed;
-  right: calc(max(16px, env(safe-area-inset-right)) + 76px);
-  bottom: max(18px, env(safe-area-inset-bottom));
-  width: 66px;
-  height: 60px;
-  padding: 0;
-  background: #803952ed;
-  border-color: #ffab8b;
-}
-#attack:disabled,
-#heal:disabled {
-  opacity: 0.62;
-}
 #fallen {
   position: fixed;
   top: 40%;
@@ -570,82 +408,4 @@ fieldset button[aria-pressed="true"] {
   text-align: center;
   background: #171630ed;
   transform: translateX(-50%);
-}
-@media (max-width: 345px) {
-  nav {
-    left: 6px;
-    gap: 4px;
-  }
-  nav button {
-    width: 52px;
-  }
-  #vitals {
-    left: 8px;
-  }
-}
-
-#explore {
-  position: fixed;
-  bottom: calc(max(18px, env(safe-area-inset-bottom)) + 78px);
-  left: max(16px, env(safe-area-inset-left));
-  width: auto;
-  min-width: 118px;
-  height: 44px;
-  padding: 0 10px;
-  font: bold 13px monospace;
-  color: #f0dcff;
-  background: #3c2856ef;
-  border-color: #bf97e4;
-}
-#encounter,
-#treasure {
-  position: fixed;
-  left: 50%;
-  padding: 7px 10px;
-  font-size: 13px;
-  color: #ffdd97;
-  white-space: nowrap;
-  pointer-events: none;
-  background: #1a142de8;
-  border: 2px solid #aa799a;
-  border-radius: 6px;
-  transform: translateX(-50%);
-}
-#encounter {
-  top: max(14px, env(safe-area-inset-top));
-}
-#treasure {
-  top: calc(max(14px, env(safe-area-inset-top)) + 40px);
-  font-size: 12px;
-  color: #99ffde;
-}
-@media (max-width: 820px) {
-  #encounter {
-    top: calc(max(14px, env(safe-area-inset-top)) + 104px);
-  }
-}
-@media (max-width: 539px) {
-  #explore {
-    bottom: calc(max(18px, env(safe-area-inset-bottom)) + 132px);
-    left: 8px;
-    min-width: 0;
-    padding: 0 6px;
-    font-size: 12px;
-  }
-  #treasure {
-    top: calc(max(14px, env(safe-area-inset-top)) + 144px);
-  }
-}
-
-@media (max-width: 360px) {
-  #explore {
-    left: 6px;
-    padding: 0 4px;
-    font-size: 11px;
-  }
-  #gather {
-    right: 6px;
-    padding: 0 6px;
-    font-size: 12px;
-  }
 }

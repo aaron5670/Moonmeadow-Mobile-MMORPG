@@ -13,6 +13,7 @@ function icon(index: number) {
 
 export function inventoryHud(
   gather: (node: number, drop: string | null) => void,
+  onHarvest: () => void,
   work: (intent: Work) => boolean,
   signal: AbortSignal
 ) {
@@ -113,6 +114,9 @@ export function inventoryHud(
     target(next: typeof target) {
       if (next?.node === target?.node && next?.drop === target?.drop) {
         return;
+      }
+      if (next?.drop && target?.node === next.node && !target.drop) {
+        onHarvest();
       }
       target = next;
       button.hidden = !next;

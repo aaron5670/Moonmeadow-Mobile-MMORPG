@@ -1,3 +1,4 @@
+import { gateX } from "./farm.ts";
 export const HOLLOW = "hollow";
 export const TREASURE = "treasure";
 export const DEPTH = 126 * 16;
@@ -17,7 +18,7 @@ export function inside(hero: { x: number; y: number }) {
   return hero.y > 119 * 16 && hero.x >= 3840 && hero.x < 4352;
 }
 export function atGate(hero: { x: number; y: number }) {
-  return hero.y === 384 && Math.abs(hero.x - 4104) <= 45;
+  return hero.y <= 480 && Math.abs(hero.x - gateX) <= 26;
 }
 export function chestAt(x: number, stage: number) {
   return CHESTS.find(
