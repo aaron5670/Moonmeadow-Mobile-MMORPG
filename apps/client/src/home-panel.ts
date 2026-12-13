@@ -7,7 +7,7 @@ import type {
   WorldState,
 } from "@rpg/protocol";
 import { guides, motifs, season, shops, villagers } from "@rpg/protocol";
-import { action, display, part, picture } from "./farm-panel";
+import { action, display, part, picture } from "./panel-elements";
 
 function routeRow(
   icon: string,
@@ -109,18 +109,35 @@ export function mapView(
 export function homeView(
   info: HomeInfo,
   inRange: boolean,
+  inside: boolean,
+  cottage: () => void,
   tend: () => void,
   settings: () => void,
   send: Send
 ) {
   const panel = part("section", "");
+  if (inRange || inside) {
+    panel.append(
+      routeRow(
+        "cottage",
+        inside ? "Cottage rooms" : "Enter cottage",
+        inside ? "Explore rooms or step outside" : "Step inside the Hearth",
+        cottage
+      )
+    );
+  } else {
+    panel.append(part("p", "Walk closer to the cottage to enter."));
+  }
   if (info.owner && info.visibility) {
-    if (inRange) {
+    if (inRange && !inside) {
       panel.append(
-        routeRow("sprout", "Tend farm", "Garden · Kitchen · Workshop", tend)
+        routeRow(
+          "sprout",
+          "Tend farm",
+          "Garden · Animals · Kitchen · Workshop",
+          tend
+        )
       );
-    } else {
-      panel.append(part("p", "Walk closer to the cottage to tend your farm."));
     }
     panel.append(
       routeRow(

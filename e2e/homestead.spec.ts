@@ -199,3 +199,135 @@ test("owner can craft, place and pack a banner beyond the cottage", async ({
     page.getByRole("button", { name: "Place banner here" })
   ).toBeVisible();
 });
+
+test("a furnished cottage, personal storage, animals and shared extra rooms", async ({
+  page,
+  browser,
+}, info) => {
+  test.setTimeout(75_000);
+  const visitor = await browser.newPage({ viewport: portrait, hasTouch: true });
+  const errors: string[] = [];
+  for (const client of [page, visitor]) {
+    client.on("pageerror", (error) => errors.push(error.message));
+  }
+  const owner = atlas(page);
+  const guest = atlas(visitor);
+  await enter(page);
+  await enter(visitor);
+  await page.keyboard.press("m");
+  await owner.route("Start my homestead").tap();
+  await owner.button("Create and travel").tap();
+  const address = page.locator("#home-location");
+  await expect(address).toContainText("’s farm · Public");
+  const name = (await address.innerText()).split("’s farm")[0] ?? "";
+  await page.keyboard.press("g");
+  await owner.button("Plant carrot in left bed").tap();
+  await owner.button("Water · 8s").tap();
+  await owner.button("Plant carrot in right bed").tap();
+  await owner.button("Water · 8s").tap();
+  await owner.button("Animals").tap();
+  await owner.button("Adopt hen").tap();
+  await owner.button("Adopt sheep").tap();
+  await expect(owner.dialog).toContainText("Sheep adopted.");
+  await page.keyboard.press("Escape");
+  await visitor.keyboard.press("m");
+  await guest.route("Visit homes").tap();
+  await guest.search(name);
+  await guest.button("Visit").tap();
+  const visiting = visitor.locator("#home-location");
+  await expect(visiting).toContainText(name);
+  await visitor.keyboard.press("g");
+  await guest.route("Enter cottage").tap();
+  await expect(visiting).toContainText("Hearth");
+  await visitor.locator("#tend").tap();
+  await expect(guest.dialog).toContainText(
+    "Only the owner can make changes here."
+  );
+  await expect(guest.button("Chest")).toHaveCount(0);
+  await visitor.keyboard.press("Escape");
+  await page.screenshot({ path: info.outputPath("pasture.png") });
+  const harvest = async (bed: string) => {
+    await page.keyboard.press("g");
+    await owner.dialog
+      .locator(".farm-line")
+      .filter({ hasText: bed })
+      .getByRole("button", { name: "Harvest ×2" })
+      .tap({ timeout: 15_000 });
+    await expect(owner.dialog).toBeHidden();
+  };
+  await harvest("Left");
+  await harvest("Right");
+  await page.keyboard.press("g");
+  await owner.button("Animals").tap();
+  await owner.button("Feed carrot").tap();
+  await expect(owner.dialog).toContainText("Hen fed.");
+  await owner.button("Garden").tap();
+  await owner.button("Enter cottage").tap();
+  await expect(address).toContainText("Hearth");
+  await page.keyboard.press("g");
+  await owner.button("Chest").tap();
+  await owner.button("Store carrot").tap();
+  await expect(owner.dialog).toContainText("Bag ×2 · Chest ×1");
+  await owner.button("Take carrot").tap();
+  await expect(owner.dialog).toContainText("Bag ×3 · Chest ×0");
+  await owner.button("Rooms").tap();
+  await owner.button("Build Sunroom").tap();
+  await expect(owner.button("Go to Sunroom")).toBeVisible();
+  await owner.button("Finishes").tap();
+  await owner.button("Lagoon").tap();
+  await expect(owner.button("Lagoon")).toHaveAttribute("aria-pressed", "true");
+  await owner.button("Rosewood").tap();
+  await expect(owner.button("Rosewood")).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  );
+  await page.screenshot({ path: info.outputPath("finishes.png") });
+  await owner.button("Furniture").tap();
+  await page.setViewportSize(portrait);
+  await owner.button("Spot 3 · empty").tap();
+  await page.screenshot({ path: info.outputPath("furniture.png") });
+  await owner.button("Sofa").tap();
+  await expect(owner.dialog).toBeHidden();
+  await page.setViewportSize(landscape);
+  await visitor.keyboard.press("g");
+  await expect(guest.button("Go to Sunroom")).toBeVisible();
+  await visitor.keyboard.press("Escape");
+  await visitor.screenshot({ path: info.outputPath("hearth-portrait.png") });
+  await page.screenshot({ path: info.outputPath("hearth-landscape.png") });
+  await visitor.keyboard.press("g");
+  await guest.button("Go to Sunroom").tap();
+  await expect(visiting).toContainText("Sunroom");
+  await page.keyboard.press("g");
+  await owner.button("Go to Sunroom").tap();
+  await expect(address).toContainText("Sunroom");
+  await page.keyboard.down("ArrowRight");
+  await expect(page.locator("#position")).toHaveText("X 618");
+  await page.keyboard.up("ArrowRight");
+  await page.keyboard.press("Space");
+  await expect(page.locator("#position")).toHaveAttribute(
+    "data-grounded",
+    "false"
+  );
+  await expect(page.locator("#position")).toHaveAttribute(
+    "data-grounded",
+    "true"
+  );
+  await page.keyboard.press("g");
+  await owner.button("Leave cottage").tap();
+  await expect(address).not.toContainText("Sunroom");
+  await page.keyboard.press("g");
+  await owner.button("Animals").tap();
+  await owner.button("Collect egg").tap({ timeout: 16_000 });
+  await expect(owner.dialog).toContainText("Egg collected.");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("m");
+  await owner.route("Home settings").tap();
+  await owner.button("Make private").tap();
+  await owner.button("Confirm").tap();
+  await expect(visiting).toBeEmpty();
+  await expect(visitor.locator("#notice")).toContainText(
+    "This visit has ended."
+  );
+  await visitor.close();
+  expect(errors).toEqual([]);
+});

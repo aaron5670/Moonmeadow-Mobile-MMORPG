@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const HOME_ROOM = "homestead_v1";
+export const HOME_ROOM = "homestead_v2";
 export const HOME = "home";
 export const HOME_REPLY = "homeReply";
 export const TRANSFER = "transfer";
@@ -57,6 +57,7 @@ export const homeReply = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("hidden"), id }),
   z.strictObject({ action: z.literal("favorite"), id, pin: z.boolean() }),
   z.strictObject({ action: z.literal("ended") }),
+  z.strictObject({ action: z.literal("door") }),
 ]);
 export type HomeReply = z.infer<typeof homeReply>;
 // Current deployment uses the same origin for both room types.

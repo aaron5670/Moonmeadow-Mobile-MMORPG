@@ -1,21 +1,35 @@
 import type {
   DirectoryQuery,
+  DoorIntent,
   FarmIntent,
   HomeInfo,
   HomeIntent,
   HomeReply,
   HomeSummary,
+  Household,
   Inventory,
   Player,
   Route,
   WorldState,
 } from "@rpg/protocol";
-import { goodsFromFarm, HOME_X, season, WALK_X } from "@rpg/protocol";
+import {
+  goodsFromFarm,
+  HOME_X,
+  positions,
+  ROOM_Y,
+  roomAt,
+  roomCenter,
+  roomNames,
+  season,
+  WALK_X,
+} from "@rpg/protocol";
 import type Phaser from "phaser";
 import { flash } from "./combat";
+import { cottageView } from "./cottage";
+import { cottagePanel, initialSelection } from "./cottage-panel";
 import { directory } from "./directory";
 import type { Page } from "./farm-panel";
-import { action, display, farmPanel, part } from "./farm-panel";
+import { farmPanel } from "./farm-panel";
 import { fields, nearbyLantern } from "./fields";
 import {
   createPanel,
@@ -24,12 +38,14 @@ import {
   mapView,
   settingsPanel,
 } from "./home-panel";
+import { action, display, part } from "./panel-elements";
 
 type Hero = InstanceType<typeof Player>;
 const headings = {
   map: "Travel map",
   create: "Start my homestead",
   farm: "Tend farm",
+  cottage: "Cottage",
   homes: "Visit homes",
   settings: "Home settings",
 };
@@ -41,19 +57,33 @@ function required<T extends HTMLElement>(id: string) {
   }
   return el;
 }
+function animalMessage(intent: Extract<FarmIntent, { action: "care" }>) {
+  if (intent.task === "collect") {
+    return intent.animal === "hen" ? "Egg collected." : "Wool collected.";
+  }
+  return intent.task === "adopt"
+    ? `${display(intent.animal)} adopted.`
+    : `${display(intent.animal)} fed.`;
+}
 function title(state: WorldState, info: HomeInfo) {
   const name = state.gardens.get("yard")?.title ?? "Homestead";
   return info.owner ? name : `Visiting ${name}`;
 }
 function canFarm(player: Hero, info: HomeInfo) {
-  return info.owner && player.grounded && Math.abs(player.x - HOME_X) <= 144;
+  return (
+    !roomAt(player) &&
+    info.owner &&
+    player.grounded &&
+    Math.abs(player.x - HOME_X) <= 144
+  );
 }
 export function atlas(
   scene: Phaser.Scene,
   ride: (route: Route) => void,
   farm: (intent: FarmIntent) => void,
   signal: AbortSignal,
-  sendHome: (intent: HomeIntent) => void
+  sendHome: (intent: HomeIntent) => void,
+  sendDoor: (intent: DoorIntent) => void
 ) {
   const dialog = required<HTMLDialogElement>("#atlas");
   const view = required("#atlas-page");
@@ -63,7 +93,32 @@ export function atlas(
   const location = required("#home-location");
   const buff = required("#meal");
   const pantry = required("#pantry");
-  const worldView = fields(scene, gate, () => interact());
+  const worldView = fields(scene, gate, interact, () => {
+    if (!document.querySelector("dialog[open]")) {
+      door(1);
+    }
+  });
+  const cottage = cottageView(scene, (chest) => {
+    if (!document.querySelector("dialog[open]")) {
+      openRoom(chest);
+    }
+  });
+  let chosen = initialSelection();
+  let supplies: Household | undefined;
+  function door(to: number) {
+    if (!(hero && world?.home) || travelling || pending) {
+      return;
+    }
+    travelling = true;
+    sendDoor({ from: roomAt(hero), to });
+  }
+  function openRoom(chest = false) {
+    chosen = initialSelection();
+    if (chest && info?.owner) {
+      chosen.tab = "Chest";
+    }
+    show("cottage");
+  }
   const homes = directory(request);
   let info: HomeInfo | undefined;
   let world: WorldState | undefined;
@@ -124,12 +179,36 @@ export function atlas(
   }
   function panel(state: WorldState, player: Hero, details: HomeInfo) {
     switch (active) {
-      case "farm":
-        return farmPanel(state, player, bag, send, page, (tab) => {
-          page = tab;
-          status.textContent = "";
-          render();
+      case "cottage":
+        return cottagePanel({
+          room: roomAt(player),
+          rooms: cottage.rooms,
+          revision: drawnRevision,
+          bag,
+          data: details.owner ? supplies : undefined,
+          send,
+          door,
+          selection: chosen,
+          render: () => {
+            status.textContent = "";
+            render();
+          },
         });
+      case "farm":
+        return farmPanel(
+          state,
+          player,
+          bag,
+          send,
+          page,
+          (tab) => {
+            page = tab;
+            status.textContent = "";
+            render();
+          },
+          supplies,
+          () => door(1)
+        );
       case "settings":
         return settingsPanel(details, request);
       case "create":
@@ -140,7 +219,9 @@ export function atlas(
         if (state.home) {
           return homeView(
             details,
-            canFarm(player, details),
+            player.grounded && Math.abs(player.x - HOME_X) <= 144,
+            Boolean(roomAt(player)),
+            () => (roomAt(player) ? openRoom() : door(1)),
             () => show("farm"),
             () => show("settings"),
             request
@@ -169,7 +250,12 @@ export function atlas(
       world.home && (active === "map" || active === "farm")
         ? title(world, info)
         : headings[active];
-    bar.append(part("h1", heading));
+    bar.append(
+      part(
+        "h1",
+        active === "cottage" ? (roomNames[roomAt(hero)] ?? heading) : heading
+      )
+    );
     if (active !== "map") {
       bar.append(action("Map", () => show("map")));
     }
@@ -216,7 +302,7 @@ export function atlas(
   }
   function gate(home?: HomeSummary) {
     // A touch on a modal can also deliver pointerup to the canvas below.
-    if (dialog.open || open.hidden || document.querySelector("dialog[open]")) {
+    if (open.hidden || document.querySelector("dialog[open]")) {
       return;
     }
     if (home) {
@@ -237,7 +323,9 @@ export function atlas(
       return;
     }
     if (world.home) {
-      if (canFarm(hero, info)) {
+      if (roomAt(hero)) {
+        openRoom();
+      } else if (canFarm(hero, info)) {
         show("farm");
       } else {
         show("map");
@@ -250,7 +338,7 @@ export function atlas(
   tend.addEventListener(
     "click",
     () => {
-      if (world?.home && !info?.owner) {
+      if (world?.home && !info?.owner && hero && !roomAt(hero)) {
         request({ action: "return" });
       } else {
         interact();
@@ -279,6 +367,8 @@ export function atlas(
     view.replaceChildren();
     view.inert = false;
     worldView.reset();
+    cottage.reset();
+    supplies = undefined;
     hero = undefined;
     world = undefined;
     info = undefined;
@@ -310,6 +400,11 @@ export function atlas(
       return;
     }
     const messages = {
+      arrange: "Furniture updated.",
+      finish: "Room redecorated.",
+      expand: "New room ready.",
+      store: "Chest updated.",
+      care: intent.action === "care" ? animalMessage(intent) : "",
       plant: "Seeds planted. Water this bed to start growth.",
       water: "Watered. Growth continues while you’re away.",
       harvest: "Harvested two crops.",
@@ -320,6 +415,17 @@ export function atlas(
     };
     status.textContent = messages[intent.action];
     render();
+    if (intent.action === "arrange" && hero) {
+      dialog.close();
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        flash(
+          scene,
+          "collect-burst",
+          roomCenter(intent.room) + (positions[intent.slot] ?? 0),
+          ROOM_Y
+        );
+      }
+    }
     if (intent.action === "harvest" || intent.action === "eat") {
       dialog.close();
       flash(scene, "healing-bloom", hero?.x ?? HOME_X, hero?.y ?? 0);
@@ -328,6 +434,11 @@ export function atlas(
   }
   function receive(reply: HomeReply) {
     switch (reply.action) {
+      case "door":
+        travelling = false;
+        ready = scene.time.now + 365;
+        dialog.close();
+        break;
       case "info":
         ({ info } = reply);
         travelling = false;
@@ -395,6 +506,9 @@ export function atlas(
       return "";
     }
     if (state.home) {
+      if (roomAt(player)) {
+        return "Cottage rooms";
+      }
       if (!details.owner) {
         return "Return to Willowbrook";
       }
@@ -423,11 +537,14 @@ export function atlas(
     if (tend.textContent !== label) {
       tend.textContent = label;
     }
-    showLocation(state);
+    showLocation(state, player);
   }
-  function showLocation(state: WorldState) {
+  function showLocation(state: WorldState, player: Hero) {
     if (state.home && info) {
-      const name = title(state, info);
+      const room = roomAt(player);
+      const name = room
+        ? `${title(state, info)} · ${roomNames[room]}`
+        : title(state, info);
       const text =
         info.owner && info.visibility
           ? `${name} · ${display(info.visibility)}`
@@ -459,6 +576,15 @@ export function atlas(
     },
     farmed,
     home: receive,
+    get isOwner() {
+      return info?.owner;
+    },
+    storage(next: Household) {
+      supplies = next;
+      if (dialog.open && (active === "cottage" || active === "farm")) {
+        render();
+      }
+    },
     items(next: Inventory) {
       bag = next;
       if (dialog.open && active === "farm") {
@@ -482,7 +608,13 @@ export function atlas(
       world = state;
       hero = player;
       discover(state, player, time);
-      worldView.draw(state, walk);
+      const garden = state.gardens.get("yard");
+      if (garden) {
+        cottage.draw(garden, roomAt(player));
+      }
+      if (!(state.home && roomAt(player))) {
+        worldView.draw(state, walk);
+      }
       actions(state, player);
       timers(state, player);
       if (!dialog.open) {
@@ -493,7 +625,7 @@ export function atlas(
         return;
       }
       if (
-        active === "farm" &&
+        (active === "farm" || active === "cottage") &&
         (drawnRevision !== state.gardens.get("yard")?.revision ||
           drawnSeason !== season(state.epoch).name ||
           drawnMeal !== player.meal)

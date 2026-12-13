@@ -60,11 +60,24 @@ Open **Map** with **M** or use **G** at the Lantern Walk gate west of Willowbroo
 4. In **Kitchen**, cook a carrot into soup for +2 ATK or a pumpkin and any fruit into a tart for +4 DEF. Eat at your farm. Each meal lasts two minutes in the current session. Only one can be active at a time.
 5. Open **Map → Return to Willowbrook**. Use **Map** again to visit Mira or Elara. Enter the shop and sell carrots for 2 gold, pumpkins for 5 or orchard fruit for 4 each.
 
+### Inside your cottage
+
+Tap the cottage or choose **Map → Enter cottage** near the house. You arrive in the Hearth with Lumi. Walk and jump as you do outdoors. Tap the door, choose **Cottage rooms** or press **G** to open the room menu.
+
+- **Rooms** lets you build a Sunroom for two carrots, then a Loft for two pumpkins. Choose a room to visit it or **Leave cottage** to return to the garden.
+- **Furniture** lets you choose one of four spots, then place a sofa, bookcase, fern, bed, tea table or lampstand. Replace pieces or clear a spot for free.
+- **Finishes** changes the wall and floor independently in each room. The preview shows the saved choices.
+- **Chest** opens that room’s private storage. Store and take materials, potions, meals or produce one at a time. Each chest holds up to 99 of each eligible item. You can also tap the chest.
+
+### Raising animals
+
+Choose **Tend farm → Animals** to adopt a hen and a sheep for free. Feed the hen one carrot for an egg in 12 seconds. Feed the sheep one pumpkin for wool in 20 seconds. Collect each product before feeding again. Animals finish their meal even when everyone leaves. Mira and Elara pay 5 gold for an egg and 9 for wool.
+
 ### Visiting a neighbor
 
 Choose **Visit homes** to browse, search for an exact player name, try **Random** or open **Favorites**. Pin up to six public homes to see them first on Lantern Walk. Tap a lantern on the trail to visit its owner. The lights mark homes you can visit, even when nobody is there. Up to seven visitors can share a home with its owner.
 
-As a visitor you can explore, jump and see changes as the owner makes them. Choose **Return to Willowbrook** to leave. At your own cottage, open **Map → Home settings** to choose a pumpkin, cherry or spire lantern. Choose **Make private → Confirm** to send visitors back to town and remove the home from listings and favorites. **Make public** opens it again.
+As a visitor, tap the cottage or choose **Map → Enter cottage**. Use **Cottage rooms** to explore all built rooms. You can see decorating changes as they happen. Only the owner can edit rooms, open chests or care for animals. Choose **Return to Willowbrook** to leave. At your own cottage, open **Map → Home settings** to choose a pumpkin, cherry or spire lantern. Choose **Make private → Confirm** to send visitors back to town and remove the home from listings and favorites. **Make public** opens it again.
 
 ## Village shops
 

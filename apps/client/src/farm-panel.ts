@@ -1,6 +1,7 @@
 import type {
   FarmIntent,
   Garden,
+  Household,
   Inventory,
   Player,
   WorldState,
@@ -15,43 +16,13 @@ import {
   season,
 } from "@rpg/protocol";
 
+import { animalPanel } from "./cottage-panel";
+
+import { action, countdown, display, part, row } from "./panel-elements";
+
 type Hero = InstanceType<typeof Player>;
 type Send = (intent: FarmIntent) => void;
-export function part(tag: string, text: string) {
-  const el = document.createElement(tag);
-  el.textContent = text;
-  return el;
-}
-export function action(text: string, choose: () => void, disabled = false) {
-  const el = document.createElement("button");
-  el.type = "button";
-  el.textContent = text;
-  el.disabled = disabled;
-  el.onclick = choose;
-  return el;
-}
-export function picture(key: string) {
-  const icon = document.createElement("img");
-  icon.src = `/assets/${key}.png`;
-  icon.alt = "";
-  return icon;
-}
-export function display(item: string) {
-  return `${item.charAt(0).toUpperCase()}${item.slice(1)}`;
-}
-function row(icon: string, title: string, hint: string) {
-  const line = part("div", "");
-  line.className = "farm-line";
-  const info = part("strong", title);
-  info.append(part("small", hint));
-  line.append(picture(icon), info);
-  return line;
-}
-function countdown(at: number) {
-  const clock = part("small", "");
-  clock.setAttribute("data-until", String(at));
-  return clock;
-}
+
 function bedRow(bed: "left" | "right", farm: Garden, now: number, send: Send) {
   const crop = farm[bed];
   const at = bed === "left" ? farm.leftAt : farm.rightAt;
@@ -142,14 +113,16 @@ function workshop(farm: Garden, bag: Inventory, send: Send) {
   }
   return lines;
 }
-export type Page = "Garden" | "Kitchen" | "Workshop";
+export type Page = "Garden" | "Kitchen" | "Workshop" | "Animals";
 export function farmPanel(
   state: WorldState,
   hero: Hero,
   bag: Inventory,
   send: Send,
   page: Page,
-  change: (page: Page) => void
+  change: (page: Page) => void,
+  data: Household | undefined,
+  enter: () => void
 ) {
   const farm = state.gardens.get("yard");
   const panel = part("section", "");
@@ -160,7 +133,7 @@ export function farmPanel(
   }
   const tabs = part("div", "");
   tabs.className = "farm-tabs";
-  for (const tab of ["Garden", "Kitchen", "Workshop"] as const) {
+  for (const tab of ["Garden", "Animals", "Kitchen", "Workshop"] as const) {
     const button = action(tab, () => change(tab));
     button.setAttribute("aria-pressed", String(tab === page));
     tabs.append(button);
@@ -170,8 +143,11 @@ export function farmPanel(
     panel.append(
       bedRow("left", farm, state.epoch, send),
       bedRow("right", farm, state.epoch, send),
-      orchard(farm, state.epoch, send)
+      orchard(farm, state.epoch, send),
+      action("Enter cottage", enter)
     );
+  } else if (page === "Animals" && data) {
+    panel.append(animalPanel(data, bag, farm.revision, state.epoch, send));
   } else if (page === "Kitchen") {
     panel.append(kitchen(bag, hero, send));
   } else {

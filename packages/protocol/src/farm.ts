@@ -1,6 +1,8 @@
 import { schema, t } from "@colyseus/schema";
 import { z } from "zod";
+import { cottageActions } from "./cottage.ts";
 import { WALK_X } from "./homes.ts";
+import { crops, meals, produce } from "./produce.ts";
 import { guides, villagers } from "./quests.ts";
 
 export const FARM = "farm";
@@ -8,10 +10,6 @@ export const FARMED = "farmed";
 export const ROUTE = "route";
 export const ROUTED = "routed";
 export const gateX = 4376;
-export const crops = ["carrot", "pumpkin"] as const;
-export const fruit = ["cherry", "peach", "apple", "pear"] as const;
-export const produce = [...crops, ...fruit] as const;
-export const meals = ["soup", "tart"] as const;
 export const furniture = ["bench", "planter"] as const;
 export const goodsFromFarm = [...produce, ...meals, ...furniture] as const;
 export const growSeconds = { carrot: 8, pumpkin: 18 };
@@ -35,6 +33,9 @@ export const Plot = schema(
     pickAt: t.uint32(),
     bench: t.boolean(),
     planter: t.boolean(),
+    layout: t.string(),
+    hen: t.boolean(),
+    sheep: t.boolean(),
   },
   "Plot"
 );
@@ -42,6 +43,7 @@ export type Garden = InstanceType<typeof Plot>;
 
 const bed = z.enum(["left", "right"]);
 export const farmIntent = z.discriminatedUnion("action", [
+  ...cottageActions,
   z.strictObject({
     action: z.literal("plant"),
 

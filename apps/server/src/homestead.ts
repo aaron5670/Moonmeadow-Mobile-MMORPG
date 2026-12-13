@@ -8,7 +8,9 @@ import type {
 } from "@rpg/protocol";
 import {
   ATTACK,
+  DOOR,
   direction,
+  doorIntent,
   EVICTED,
   FARM,
   FARMED,
@@ -18,6 +20,7 @@ import {
   HOME_WIDTH,
   HOME_X,
   HOME_Y,
+  HOUSEHOLD,
   homeIntent,
   INVENTORY,
   JOURNAL,
@@ -28,6 +31,9 @@ import {
   Plot,
   READY,
   REPLACED,
+  ROOM_Y,
+  roomAt,
+  roomCenter,
   STREAM,
   standingTile,
   TRAVELLED,
@@ -40,6 +46,7 @@ import {
 import { z } from "zod";
 import { animate } from "./character.ts";
 import { clearing, clearingSky, ground } from "./clearing.ts";
+import { contents, displayCottage, indoorGround } from "./cottage.ts";
 import type { GardenData } from "./farm.ts";
 import { cultivate, furnish } from "./farm.ts";
 import type { HomeRecord } from "./home-storage.ts";
@@ -181,6 +188,7 @@ export function homeRoom(housing: Housing) {
       });
       this.onMessage(ATTACK, () => undefined);
       this.onMessage(HOME, (client, raw: unknown) => this.home(client, raw));
+      this.onMessage(DOOR, (client, raw: unknown) => this.door(client, raw));
       this.onMessage(FARM, (client, raw: unknown) =>
         this.change(client, raw, false)
       );
@@ -202,20 +210,22 @@ export function homeRoom(housing: Housing) {
           actor.player.meal = "";
           actor.player.fedUntil = 0;
         }
+        const terrain = roomAt(actor.player) ? indoorGround : ground;
         advance(
           actor,
           this.clock.elapsedTime < actor.expires ? actor.axis : 0,
           dt,
-          ground,
+          terrain,
           HOME_WIDTH
         );
         animate(actor, old, this.clock.elapsedTime);
-        followFox(actor.player, ground, dt, old, HOME_WIDTH);
+        followFox(actor.player, terrain, dt, old, HOME_WIDTH);
         actor.player.happy = this.clock.elapsedTime < actor.happyUntil;
       }
     }
     private publish(home: HomeRecord) {
-      const { buildings, ...garden } = home.garden;
+      const { buildings, cottage, ...yard } = home.garden;
+      const garden = { ...yard, ...displayCottage(cottage) };
       const previous = this.state.gardens.get("yard");
       if (previous) {
         Object.assign(previous, garden, { revision: home.revision });
@@ -252,6 +262,7 @@ export function homeRoom(housing: Housing) {
       actor.ready = true;
       housing.resume(actor.trip.account.id);
       this.info(actor);
+      this.sendHousehold(actor);
       actor.client.send(INVENTORY, actor.trip.account.inventory);
       actor.client.send(JOURNAL, { book: actor.trip.account.journal });
       actor.client.send(STREAM, clearing);
@@ -419,6 +430,52 @@ export function homeRoom(housing: Housing) {
         this.info(owner);
       });
     }
+    private sendHousehold(actor: Resident) {
+      if (this.record?.owner === actor.trip.account.id) {
+        actor.client.send(HOUSEHOLD, contents(this.record.garden.cottage));
+      }
+    }
+    private door(client: Client, raw: unknown) {
+      const actor = this.residents.get(client.sessionId);
+      const home = this.record;
+      if (
+        !(actor?.connected && home) ||
+        actor.task ||
+        actor.nextRoute > this.clock.elapsedTime
+      ) {
+        reject(client, "Wait a moment before changing rooms.");
+        return;
+      }
+      actor.nextRoute = this.clock.elapsedTime + 350;
+      const intent = doorIntent.safeParse(raw);
+      const { player } = actor;
+      if (
+        !(intent.success && player.hp && player.grounded) ||
+        intent.data.from !== roomAt(player) ||
+        intent.data.to > home.garden.cottage.rooms.length ||
+        intent.data.from === intent.data.to
+      ) {
+        reject(client, "That room is unavailable.");
+        return;
+      }
+      const { to, from } = intent.data;
+      if (!from && (to !== 1 || Math.abs(player.x - HOME_X) > 144)) {
+        reject(client, "Stand beside the cottage first.");
+        return;
+      }
+      const center = to ? roomCenter(to) : HOME_X - 10;
+      const y = to ? ROOM_Y : HOME_Y;
+      const x =
+        home.owner === actor.trip.account.id
+          ? center
+          : visitorSpot(this.residents, center, to);
+      actor.axis = 0;
+      actor.expires = 0;
+      actor.vy = 0;
+      actor.stride = 0;
+      Object.assign(player, { x, y, foxX: x - 13, foxY: y, frame: 0 });
+      reply(client, { action: "door" });
+    }
     private change(client: Client, raw: unknown, building: boolean) {
       const actor = this.residents.get(client.sessionId);
       const home = this.record;
@@ -433,13 +490,15 @@ export function homeRoom(housing: Housing) {
       }
       actor.nextFarm = this.clock.elapsedTime + (building ? 250 : 200);
       if (
-        !actor.player.grounded ||
-        (!building && Math.abs(actor.player.x - HOME_X) > 144)
+        !(actor.player.grounded && actor.player.hp) ||
+        (building && roomAt(actor.player)) ||
+        (!(building || roomAt(actor.player)) &&
+          Math.abs(actor.player.x - HOME_X) > 144)
       ) {
         client.send(channel, "Stand beside the cottage first.");
         return;
       }
-      const result = propose(home.garden, actor, raw, building);
+      const result = propose(home, actor, raw, building);
       if (typeof result === "string") {
         client.send(channel, result);
         return;
@@ -449,6 +508,7 @@ export function homeRoom(housing: Housing) {
           if (actor.connected) {
             if (saved) {
               client.send(INVENTORY, actor.trip.account.inventory);
+              this.sendHousehold(actor);
             }
             client.send(
               channel,
@@ -545,13 +605,30 @@ export function homeRoom(housing: Housing) {
   };
 }
 
+function visitorSpot(
+  residents: Map<string, Resident>,
+  center: number,
+  room: number
+) {
+  const taken = Array.from(residents.values(), ({ player }) => player).filter(
+    (player) => roomAt(player) === room
+  );
+  for (const offset of [-24, 24, -48, 48, -72, 72, 96]) {
+    const x = center + offset;
+    if (taken.every((player) => Math.abs(player.x - x) >= 18)) {
+      return x;
+    }
+  }
+  return center - 24;
+}
 function propose(
-  garden: GardenData,
+  home: HomeRecord,
   actor: Resident,
   raw: unknown,
   building: boolean
 ) {
   const { account } = actor.trip;
+  const { garden } = home;
   if (building) {
     const work = workIntent.safeParse(raw);
     if (
@@ -573,6 +650,12 @@ function propose(
   const intent = farmIntent.safeParse(raw);
   if (!intent.success) {
     return "Try again in a moment.";
+  }
+  if (("room" in intent.data ? intent.data.room : 0) !== roomAt(actor.player)) {
+    return "Go to the right room first.";
+  }
+  if ("revision" in intent.data && intent.data.revision !== home.revision) {
+    return "Your home has changed. Try again.";
   }
   const meal = intent.data.action === "eat" ? intent.data.item : "";
   if (meal && actor.player.meal) {

@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { produce } from "./farm.ts";
 import { DEPTH } from "./hollow.ts";
 import type { Inventory } from "./index.ts";
+import { produce } from "./produce.ts";
 import type { Villager } from "./quests.ts";
 import { villagers } from "./quests.ts";
 export const TRADE = "trade";
@@ -62,6 +62,8 @@ export const tradeIntent = z.discriminatedUnion("action", [
 export type Trade = z.infer<typeof tradeIntent>;
 export type Goods = (typeof wares)[number];
 export const resale = {
+  egg: 5,
+  wool: 9,
   carrot: 2,
   pumpkin: 5,
   cherry: 4,

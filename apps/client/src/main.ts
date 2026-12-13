@@ -7,6 +7,7 @@ import type {
   WorldState,
 } from "@rpg/protocol";
 import {
+  DOOR,
   EVICTED,
   FARM,
   FARMED,
@@ -15,7 +16,10 @@ import {
   HOME,
   HOME_REPLY,
   HOME_WIDTH,
+  HOME_X,
+  HOUSEHOLD,
   homeReply,
+  household,
   INVENTORY,
   inside,
   JOURNAL,
@@ -29,9 +33,12 @@ import {
   READY,
   REPLACED,
   ROOM,
+  ROOM_Y,
   ROUTE,
   ROUTED,
   ROWS,
+  roomAt,
+  roomCenter,
   SAVING,
   SPAN,
   STREAM,
@@ -98,6 +105,11 @@ function join() {
 
 type GameRoom = Awaited<ReturnType<typeof join>>;
 
+// Keep both ends of the pasture in frame on wide phones near the cottage.
+function yardFocus(x: number, width: number) {
+  const margin = Math.max(0, (width - 270) / 2);
+  return Math.min(x + margin, Math.max(x - margin, HOME_X));
+}
 class MeadowScene extends Phaser.Scene {
   private readonly avatars = new Map<string, Avatar>();
   private readonly placed: Nameplate[] = [];
@@ -123,6 +135,8 @@ class MeadowScene extends Phaser.Scene {
   private targetY = Number.NaN;
   private targetGrounded = false;
   private online = -1;
+  private indoors = 0;
+
   private retry = 0;
   private connection: GameRoom | undefined;
   private switching: GameRoom | undefined;
@@ -180,7 +194,8 @@ class MeadowScene extends Phaser.Scene {
       (route) => this.room?.send(ROUTE, route),
       (intent) => this.room?.send(FARM, intent),
       this.lifetime.signal,
-      (intent) => this.room?.send(HOME, intent)
+      (intent) => this.room?.send(HOME, intent),
+      (intent) => this.room?.send(DOOR, intent)
     );
     this.market = marketHud(
       this,
@@ -266,6 +281,8 @@ class MeadowScene extends Phaser.Scene {
     this.inventory.target(undefined);
     this.inventory.reply("No connection.");
     this.inventory.access(true, false);
+
+    this.indoors = 0;
     this.terrain?.clear();
     this.focus = undefined;
     this.targetX = Number.NaN;
@@ -338,6 +355,12 @@ class MeadowScene extends Phaser.Scene {
     listen<unknown>(TRANSFER, (value) => {
       this.transfer(room, value).catch(() => undefined);
     });
+    listen<unknown>(HOUSEHOLD, (value) => {
+      const parsed = household.safeParse(value);
+      if (parsed.success) {
+        this.atlas?.storage(parsed.data);
+      }
+    });
     listen<unknown>(HOME_REPLY, (value) => {
       const parsed = homeReply.safeParse(value);
       if (!parsed.success) {
@@ -345,7 +368,14 @@ class MeadowScene extends Phaser.Scene {
       }
       const reply = parsed.data;
       if (reply.action === "info") {
-        this.inventory.access(room.name !== ROOM, reply.info.owner);
+        this.inventory.access(
+          room.name !== ROOM,
+          reply.info.owner && !this.indoors
+        );
+      }
+      if (reply.action === "door") {
+        this.axis.clear();
+        this.audio?.play("chime");
       }
       if (reply.action === "ended") {
         this.arrivalNotice = visitEnded;
@@ -492,10 +522,15 @@ class MeadowScene extends Phaser.Scene {
   private follow(
     player: { x: number; y: number; grounded: boolean },
     world: WorldState,
-    time: number
+    time: number,
+    insideRoom: number
   ) {
     const camera = this.cameras.main;
     const { zoom } = camera;
+    const label = `X ${Math.round(player.x)}`;
+    if (position.textContent !== label) {
+      position.textContent = label;
+    }
     const yLabel = String(Math.round(player.y));
     if (position.getAttribute("data-y") !== yLabel) {
       position.setAttribute("data-y", yLabel);
@@ -507,6 +542,16 @@ class MeadowScene extends Phaser.Scene {
     const mapWidth = world.home ? HOME_WIDTH : WORLD_WIDTH;
     const mapHeight = world.home ? SPAN : ROWS * TILE;
     const height = camera.height / zoom;
+    if (insideRoom) {
+      const center = roomCenter(insideRoom);
+      const pan = Math.max(0, 120 - camera.width / (2 * zoom));
+
+      camera.centerOn(
+        Math.round(Math.min(center + pan, Math.max(center - pan, player.x))),
+        ROOM_Y - Math.min(35, height * 0.19)
+      );
+      return;
+    }
     const target = player.y - height * 0.115;
     const interior = shopAt(player);
     const underground = inside(player) || interior;
@@ -518,12 +563,13 @@ class MeadowScene extends Phaser.Scene {
       this.focus += (target - this.focus) * 0.22;
     }
     const width = camera.width / zoom;
+    const center = world.home ? yardFocus(player.x, width) : player.x;
     camera.centerOn(
-      interior && width >= 160 ? shops[interior].x : player.x,
+      interior && width >= 160 ? shops[interior].x : center,
       Math.round(this.focus)
     );
     const x = Math.round(
-      Math.max(width / 2, Math.min(mapWidth - width / 2, player.x))
+      Math.max(width / 2, Math.min(mapWidth - width / 2, center))
     );
     const y = Math.round(
       Math.max(height / 2, Math.min(mapHeight - height / 2, this.focus))
@@ -541,10 +587,6 @@ class MeadowScene extends Phaser.Scene {
       this.life.update(world, x, y, time);
     }
     this.terrain?.show(x, y, width, height);
-    const label = `X ${Math.round(player.x)}`;
-    if (position.textContent !== label) {
-      position.textContent = label;
-    }
   }
   private avatar(id: string, local: boolean) {
     let avatar = this.avatars.get(id);
@@ -554,25 +596,44 @@ class MeadowScene extends Phaser.Scene {
     }
     return avatar;
   }
+  private prepareView(room: GameRoom) {
+    const camera = this.cameras.main;
+    const { players } = room.state;
+    const self = players.get(room.sessionId);
+    const insideRoom = room.state.home && self ? roomAt(self) : 0;
+    if (insideRoom !== this.indoors) {
+      this.indoors = insideRoom;
+      camera.setBounds(0, 0, HOME_WIDTH, SPAN);
+      this.focus = undefined;
+      this.inventory.access(true, Boolean(this.atlas?.isOwner) && !insideRoom);
+      this.axis.clear();
+    }
+    const zoom = insideRoom
+      ? Math.max(camera.width / 374, camera.height / 296)
+      : Math.max(camera.width / 408, camera.height / 352);
+    if (camera.zoom !== zoom) {
+      camera.setZoom(zoom);
+    }
+    for (const [id, image] of this.avatars) {
+      const other = players.get(id);
+      if (!other || (room.state.home && roomAt(other) !== insideRoom)) {
+        image.destroy();
+        this.avatars.delete(id);
+      }
+    }
+
+    return insideRoom;
+  }
   override update(time: number) {
     const { room } = this;
     if (!room) {
       return;
     }
-    const camera = this.cameras.main;
-    const zoom = Math.max(camera.width / 408, camera.height / 352);
-    if (camera.zoom !== zoom) {
-      camera.setZoom(zoom);
-    }
     const { players } = room.state;
-    for (const [id, image] of this.avatars) {
-      if (!players.has(id)) {
-        image.destroy();
-        this.avatars.delete(id);
-      }
-    }
-    this.placed.length = 0;
     const self = players.get(room.sessionId);
+    const camera = this.cameras.main;
+    const insideRoom = this.prepareView(room);
+    this.placed.length = 0;
     if (self) {
       if (
         self.x !== this.targetX ||
@@ -588,7 +649,7 @@ class MeadowScene extends Phaser.Scene {
             : this.terrain?.target(self)
         );
       }
-      this.follow(self, room.state, time);
+      this.follow(self, room.state, time, insideRoom);
       this.combat?.draw(room.state, self, time);
       if (!room.state.home) {
         this.lighting(room.state, nearLamp(self));
@@ -611,7 +672,10 @@ class MeadowScene extends Phaser.Scene {
       this.avatar(room.sessionId, true).sync(self, camera, this.placed);
     }
     players.forEach((player, id) => {
-      if (id !== room.sessionId) {
+      if (
+        id !== room.sessionId &&
+        (!room.state.home || roomAt(player) === insideRoom)
+      ) {
         this.avatar(id, false).sync(player, camera, this.placed);
       }
     });
