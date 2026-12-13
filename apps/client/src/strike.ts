@@ -6,11 +6,11 @@ import { flash } from "./combat";
 type Hero = InstanceType<typeof Player>;
 // Atlas column, planted body offset, hand position relative to feet and gear angle.
 const guard = { frame: 0, lean: 0, hand: 6, lift: 6, angle: -12 };
-const coil = { frame: 12, lean: -2, hand: 4, lift: 7, angle: -62 };
+const coil = { frame: 12, lean: -2, hand: -6, lift: 5, angle: -93 };
 const dash = { frame: 13, lean: 0, hand: 5, lift: 5, angle: -138 };
 const reach = { frame: 14, lean: 3, hand: 10, lift: 8, angle: 43 };
 const high = { frame: 15, lean: 1, hand: 5, lift: 13, angle: -38 };
-const low = { frame: 16, lean: 2, hand: 9, lift: 5, angle: 76 };
+const low = { frame: 16, lean: 2, hand: 9, lift: 5, angle: 59 };
 const trails = {
   oak: "sword-slash",
   lunar: "double-slash",
