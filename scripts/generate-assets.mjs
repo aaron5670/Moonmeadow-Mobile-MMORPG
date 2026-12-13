@@ -16,6 +16,7 @@ for (const source of [
   "villagers",
   "village",
   "farm",
+  "lantern-walk",
   "valley",
 ]) {
   execFileSync(
@@ -35,6 +36,9 @@ for (const name of [
   "scout",
   "guest",
   "cottage",
+  "moon-gate",
+  "moon-crest",
+  "walk-lantern",
   "valley",
   "spring",
   "summer",

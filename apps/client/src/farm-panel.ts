@@ -52,13 +52,7 @@ function countdown(at: number) {
   clock.setAttribute("data-until", String(at));
   return clock;
 }
-function bedRow(
-  plot: number,
-  bed: "left" | "right",
-  farm: Garden,
-  now: number,
-  send: Send
-) {
+function bedRow(bed: "left" | "right", farm: Garden, now: number, send: Send) {
   const crop = farm[bed];
   const at = bed === "left" ? farm.leftAt : farm.rightAt;
   const name = `${display(bed)} bed`;
@@ -66,7 +60,7 @@ function bedRow(
     const line = row("sprout", name, "Choose seeds");
     for (const kind of crops) {
       const choice = action(display(kind), () =>
-        send({ plot, action: "plant", bed, crop: kind })
+        send({ action: "plant", bed, crop: kind })
       );
       choice.setAttribute("aria-label", `Plant ${kind} in ${bed} bed`);
       line.append(choice);
@@ -78,29 +72,27 @@ function bedRow(
     line.append(
       action(
         `Water · ${growSeconds[crop === "carrot" ? "carrot" : "pumpkin"]}s`,
-        () => send({ plot, action: "water", bed })
+        () => send({ action: "water", bed })
       )
     );
   } else if (now < at) {
     line.append(countdown(at));
   } else {
-    line.append(
-      action("Harvest ×2", () => send({ plot, action: "harvest", bed }))
-    );
+    line.append(action("Harvest ×2", () => send({ action: "harvest", bed })));
   }
   return line;
 }
-function orchard(plot: number, farm: Garden, now: number, send: Send) {
+function orchard(farm: Garden, now: number, send: Send) {
   const { name, fruit: key } = season(now);
   const line = row(key, `${display(key)} tree`, `${name} · Regrows in 60s`);
   if (farm.pickAt > now) {
     line.append(countdown(farm.pickAt));
   } else {
-    line.append(action(`Pick ${key}`, () => send({ plot, action: "pick" })));
+    line.append(action(`Pick ${key}`, () => send({ action: "pick" })));
   }
   return line;
 }
-function kitchen(plot: number, bag: Inventory, hero: Hero, send: Send) {
+function kitchen(bag: Inventory, hero: Hero, send: Send) {
   const lines = part("section", "");
   for (const item of meals) {
     const soup = item === "soup";
@@ -111,10 +103,10 @@ function kitchen(plot: number, bag: Inventory, hero: Hero, send: Send) {
       : bag.pumpkin && fruit.some((key) => bag[key]);
     const line = row(item, `${meal} ×${bag[item] ?? 0}`, hint);
     line.append(
-      action("Cook", () => send({ plot, action: "cook", item }), !ready),
+      action("Cook", () => send({ action: "cook", item }), !ready),
       action(
         "Eat",
-        () => send({ plot, action: "eat", item }),
+        () => send({ action: "eat", item }),
         !bag[item] || Boolean(hero.meal)
       )
     );
@@ -128,7 +120,7 @@ function kitchen(plot: number, bag: Inventory, hero: Hero, send: Send) {
   );
   return lines;
 }
-function workshop(plot: number, farm: Garden, bag: Inventory, send: Send) {
+function workshop(farm: Garden, bag: Inventory, send: Send) {
   const lines = part("section", "");
   for (const item of furniture) {
     const material = item === "bench" ? "wood" : "fiber";
@@ -142,7 +134,7 @@ function workshop(plot: number, farm: Garden, bag: Inventory, send: Send) {
     line.append(
       action(
         farm[item] ? "Pack up" : build,
-        () => send({ plot, action: "decorate", item, place }),
+        () => send({ action: "decorate", item, place }),
         !(owned || bag[material])
       )
     );
@@ -150,49 +142,25 @@ function workshop(plot: number, farm: Garden, bag: Inventory, send: Send) {
   }
   return lines;
 }
-export type Page = "Garden" | "Kitchen" | "Furniture";
+export type Page = "Garden" | "Kitchen" | "Workshop";
 export function farmPanel(
   state: WorldState,
   hero: Hero,
   bag: Inventory,
-  plot: number,
   send: Send,
   page: Page,
   change: (page: Page) => void
 ) {
-  const farm = state.plots.get(String(plot));
+  const farm = state.gardens.get("yard");
   const panel = part("section", "");
   const current = season(state.epoch);
-  panel.append(
-    part("small", `Plot ${plot} · ${current.name} · ${bag.gold ?? 0} gold`)
-  );
+  panel.append(part("small", `${current.name} · ${bag.gold ?? 0} gold`));
   if (!farm) {
-    panel.append(
-      row(
-        "cottage",
-        "A place of your own",
-        "Two garden beds, a kitchen and a seasonal fruit tree."
-      )
-    );
-    if (bag.deed) {
-      panel.append(part("p", `Your home is on plot ${bag.deed}.`));
-    } else {
-      panel.append(
-        action("Claim free plot", () => send({ action: "claim", plot })),
-        part("p", "Choose carefully. Each guest can own one permanent plot.")
-      );
-    }
-    return panel;
-  }
-  if (bag.deed !== plot) {
-    panel.append(
-      row("cottage", farm.title, "Visiting · Only the owner can make changes.")
-    );
     return panel;
   }
   const tabs = part("div", "");
   tabs.className = "farm-tabs";
-  for (const tab of ["Garden", "Kitchen", "Furniture"] as const) {
+  for (const tab of ["Garden", "Kitchen", "Workshop"] as const) {
     const button = action(tab, () => change(tab));
     button.setAttribute("aria-pressed", String(tab === page));
     tabs.append(button);
@@ -200,14 +168,14 @@ export function farmPanel(
   panel.append(tabs);
   if (page === "Garden") {
     panel.append(
-      bedRow(plot, "left", farm, state.epoch, send),
-      bedRow(plot, "right", farm, state.epoch, send),
-      orchard(plot, farm, state.epoch, send)
+      bedRow("left", farm, state.epoch, send),
+      bedRow("right", farm, state.epoch, send),
+      orchard(farm, state.epoch, send)
     );
   } else if (page === "Kitchen") {
-    panel.append(kitchen(plot, bag, hero, send));
+    panel.append(kitchen(bag, hero, send));
   } else {
-    panel.append(workshop(plot, farm, bag, send));
+    panel.append(workshop(farm, bag, send));
   }
   const count = produce
     .filter((key) => bag[key])

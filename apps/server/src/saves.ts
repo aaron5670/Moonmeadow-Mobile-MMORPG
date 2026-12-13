@@ -70,11 +70,11 @@ export function checkpoint(
       });
     await pending;
   }
-  return { latest, flush };
+  return { latest, flush, saved:()=>!dirty() };
 }
 
 // Serialize handoff and departure for the same guest across rooms in this process.
-export function ownership(store: Store) {
+export function ownership() {
   const active = new Map<string, () => Promise<void>>();
   const queues = new Map<string, Promise<void>>();
   function serial(id: string, work: () => Promise<void>) {
@@ -90,15 +90,20 @@ export function ownership(store: Store) {
     return next;
   }
   return {
-    join(id: string, enter: (account: Account) => () => Promise<void>) {
+    join(id: string, enter: () => Promise<() => Promise<void>>) {
       return serial(id, async () => {
         const retire = active.get(id);
         if (retire) {
           await retire();
         }
         active.delete(id);
-        const account = await store.claim(id);
-        active.set(id, enter(account));
+        active.set(id, await enter());
+      });
+    },
+    move(id:string, source:()=>Promise<void>, handoff:()=>Promise<()=>Promise<void>>) {
+      return serial(id,async()=>{
+        if (active.get(id)!==source) throw new Error("Session replaced");
+        active.set(id,await handoff());
       });
     },
     leave(id: string, retire: () => Promise<void>) {

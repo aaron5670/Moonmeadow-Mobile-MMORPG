@@ -4,7 +4,6 @@ import { test } from "node:test";
 import { CHESTS } from "@rpg/protocol";
 import postgres from "postgres";
 import { defaults } from "../src/character.ts";
-import { homesteads } from "../src/farm.ts";
 import { guests } from "../src/guest.ts";
 import { initialize, storage } from "../src/storage.ts";
 import { workshop } from "../src/workshop.ts";
@@ -84,8 +83,6 @@ test("isolated PostgreSQL guest, stale writer protection and world recovery", {
         await resources.harvest(first, node, randomUUID(), now + 6000, now),
         false
       );
-      // Simulate the original column layout with an outstanding pickup.
-      await tx`alter table ${tx(`${schema}.harvests`)} rename column token to "drop"`;
       await initialize(tx, schema);
       const reopened = await storage(tx, schema);
       assert.equal(reopened.level.lights, 2);
@@ -247,86 +244,89 @@ test("isolated PostgreSQL guest, stale writer protection and world recovery", {
         await restored.workshop.save(questSave, shopper.inventory, { bag: {} }),
         false
       );
-      const farms = homesteads(restored.workshop);
-      const deed = await farms.apply(
-        shopper,
-        shopper.inventory,
-        { action: "claim", plot: 1 },
-        "Nova",
-        5
+      const { homes } = restored;
+      const home = await homes.create(shopper, look.name, "private");
+      assert.ok(home);
+      assert.equal(home.visibility, "private");
+      assert.deepEqual(await homes.create(shopper, look.name, "public"), home);
+      assert.equal(
+        await homes.create(questSave, look.name, "public"),
+        undefined
       );
-      assert.deepEqual(deed, { ...shopper.inventory, deed: 1 });
       assert.deepEqual(
-        await farms.apply(
-          shopper,
-          deed,
-          { action: "plant", plot: 1, bed: "left", crop: "carrot" },
-          "Nova",
-          6
-        ),
-        deed
+        await homes.list(id, { action: "list", mode: "browse" }),
+        []
       );
-      const reloaded = await storage(tx, schema);
-      const gardener = await reloaded.claim(id);
-      assert.equal(gardener.inventory.deed, 1);
-      const [plot] = reloaded.workshop.plots;
-      assert.ok(plot);
-      assert.equal(plot.garden.left, "carrot");
-      // Another process may have loaded an empty registry before the deed was issued.
       const hash = randomUUID();
       await restored.issue(hash, defaults(1), null);
       const visitorId = (await restored.session(hash))?.id;
       assert.ok(visitorId);
       const visitor = await restored.claim(visitorId);
-      const remote = homesteads(restored.workshop);
-      const rejected = await remote.apply(
-        visitor,
-        visitor.inventory,
-        { action: "claim", plot: 1 },
-        "Pip",
-        8
-      );
-      assert.equal(typeof rejected, "string");
-      assert.deepEqual(await restored.gathering.inventory(visitorId), {});
-      assert.equal(
-        await reloaded.workshop.save(gardener, deed, {
-          bag: {},
-          planting: { ...plot, plot: 2, revision: 0 },
-        }),
-        false
-      );
-      const water = { action: "water", plot: 1, bed: "left" } as const;
-      const persistent = homesteads(reloaded.workshop);
+      const search = { action: "list", mode: "browse", name: "NoVa" } as const;
+      assert.deepEqual(await homes.list(visitorId, search), []);
+      const publicHome = {
+        ...home,
+        visibility: "public" as const,
+        motif: "cherry" as const,
+      };
+      assert.equal(await homes.settings(visitor, publicHome), false);
+      assert.ok(await homes.settings(shopper, publicHome));
+      assert.equal(await homes.settings(shopper, home), false);
+      assert.ok(await homes.favorite(visitor, home.id, true));
+      const listing = [
+        { id: home.id, name: look.name, motif: "cherry", pinned: true },
+      ];
+      assert.deepEqual(await homes.list(visitorId, search), listing);
       assert.deepEqual(
-        await persistent.apply(gardener, deed, water, "Nova", 10),
-        deed
+        await homes.list(visitorId, { action: "list", mode: "favorites" }),
+        listing
       );
+      const planted = {
+        ...home,
+        garden: {
+          ...home.garden,
+          left: "carrot" as const,
+          leftAt: 10,
+          buildings: { "19": "fire" as const },
+        },
+      };
+      assert.equal(await homes.save(visitor, {}, {}, planted), false);
+      assert.equal(await homes.save(shopper, {}, {}, planted), false);
+      assert.ok(
+        await homes.save(shopper, shopper.inventory, shopper.inventory, planted)
+      );
+      const reloaded = await storage(tx, schema);
+      const gardener = await reloaded.claim(id);
+      assert.deepEqual(gardener.inventory, shopper.inventory);
+      const plot = await reloaded.homes.own(id);
+      assert.ok(plot);
+      assert.deepEqual(plot.garden, planted.garden);
+      assert.equal(plot.revision, home.revision + 1);
+      assert.equal(plot.accessRevision, home.accessRevision + 1);
+      assert.equal(plot.visibility, "public");
       assert.equal(
-        await reloaded.workshop.save(gardener, deed, {
-          bag: {},
-          planting: plot,
-        }),
+        await homes.save(shopper, shopper.inventory, {}, plot),
         false
       );
-      const ripe = await homesteads((await storage(tx, schema)).workshop).apply(
-        gardener,
-        deed,
-        { ...water, action: "harvest" },
-        "Nova",
-        200
+      const ripe = { ...shopper.inventory, carrot: 2 };
+      const harvested = {
+        ...plot,
+        garden: { ...plot.garden, left: "" as const, leftAt: 0 },
+      };
+      // Force failure after the garden update and verify both sides rolled back.
+      await assert.rejects(
+        homes.save(gardener, gardener.inventory, { carrot: 0 }, harvested),
+        { code: "23514" }
       );
-      assert.deepEqual(ripe, { ...deed, carrot: 2 });
-      // A stale pre-harvest registry cannot mint another stack, even with a fresh inventory.
-      assert.equal(
-        typeof (await persistent.apply(
-          gardener,
-          ripe,
-          { ...water, action: "harvest" },
-          "Nova",
-          201
-        )),
-        "string"
+      assert.deepEqual(await homes.get(plot.id), plot);
+      assert.deepEqual(
+        await restored.gathering.inventory(id),
+        gardener.inventory
       );
+      assert.ok(
+        await homes.save(gardener, gardener.inventory, ripe, harvested)
+      );
+      assert.equal(await homes.save(gardener, ripe, {}, harvested), false);
       assert.deepEqual((await restored.claim(id)).inventory, ripe);
       assert.equal(next.look.name, "Nova");
       assert.deepEqual(next.position, { x: 4104, y: 384 });
@@ -366,8 +366,41 @@ test("isolated PostgreSQL guest, stale writer protection and world recovery", {
       const returned = await restored.claim(id);
       assert.deepEqual(returned.inventory, ripe);
       assert.deepEqual(returned.look, look);
-      await tx`update ${tx(`${schema}.guests`)} set expires_at=now()-interval '1 second'`;
+      assert.equal((await homes.own(id))?.id, home.id);
+      const other = await homes.create(visitor, visitor.look.name, "public");
+      assert.ok(other);
+      assert.ok(await homes.favorite(returned, other.id, true));
+      assert.ok(
+        await homes.settings(visitor, { ...other, visibility: "private" })
+      );
+      assert.equal(await homes.favorite(returned, other.id, true), false);
+      assert.deepEqual(
+        await homes.list(id, { action: "list", mode: "favorites" }),
+        []
+      );
+      assert.ok(
+        await homes.settings(visitor, {
+          ...other,
+          accessRevision: other.accessRevision + 1,
+        })
+      );
+      assert.deepEqual(
+        await homes.list(id, { action: "list", mode: "favorites" }),
+        []
+      );
+      assert.equal(
+        (await auth.start(signedIn, { action: "logout" })).status,
+        200
+      );
+      await tx`update ${tx(`${schema}.guests`)} set expires_at=now()-interval '1 second' where id=${visitorId}`;
       assert.equal(await auth.authenticate(signedIn), undefined);
+      // Registration keeps an offline host visible. An expired guest keeps only their save.
+      assert.deepEqual(await homes.list(visitorId, search), listing);
+      assert.equal((await homes.get(home.id))?.id, home.id);
+      assert.equal(await homes.get(other.id), undefined);
+      assert.equal(await homes.settings(returned, plot), false);
+      assert.equal(await homes.favorite(visitor, home.id, false), false);
+      assert.equal(await homes.save(returned, ripe, {}, harvested), false);
       throw rollback;
     });
   } catch (error) {

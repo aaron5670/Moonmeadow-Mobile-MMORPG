@@ -1,7 +1,7 @@
 import type { AuthContext, Client } from "@colyseus/core";
 import { Room, ServerError } from "@colyseus/core";
 import type {
-  Appearance,
+
   Direction,
   Inventory,
   Work,
@@ -9,7 +9,7 @@ import type {
 } from "@rpg/protocol";
 import {
   ATTACK,
-  appearance,
+
   blankJournal,
   COLUMNS,
   chestAt,
@@ -19,8 +19,7 @@ import {
   ELITE_XP,
   FARM,
   FARMED,
-  farmIntent,
-  foodSeconds,
+  HOME,profile,homeIntent, TRAVELLED,WALK_X,
   GATHER,
   gatheringIntent,
   HEAL,
@@ -36,7 +35,7 @@ import {
   nearLamp,
   PET,
   Player,
-  plotAt,
+
   QUEST,
   READY,
   REPLACED,
@@ -61,7 +60,9 @@ import {
 import { animate, defaults } from "./character.ts";
 import { Regions } from "./chunks.ts";
 import { cancelAttack, combat, fighter, hurt } from "./combat.ts";
-import { homesteads } from "./farm.ts";
+import { Housing,reject } from "./housing.ts";
+import type { Journey } from "./housing.ts";
+import {z} from "zod";
 import { gathering } from "./gathering.ts";
 import { barrier, carve, travel } from "./hollow.ts";
 import { dayTick, followFox, habitats } from "./life.ts";
@@ -90,7 +91,8 @@ interface Actor extends Body {
   inventory: Inventory;
   inventoryTask: Promise<void> | undefined;
 
-  nextFarm: number;
+  nextList: number;
+  nextPin:number;
   nextGate: number;
   nextGather: number;
   nextPickup: number;
@@ -121,7 +123,7 @@ export class Meadow extends Room<{ state: WorldState }> {
     aim: 0,
     pulse: 0,
     epoch: 0,
-    skyline: "",
+    skyline: "",home:false,
   });
   override maxClients = 32;
   override maxMessagesPerSecond = 30;
@@ -131,20 +133,18 @@ export class Meadow extends Room<{ state: WorldState }> {
   private readonly regions;
   private readonly terrain;
   private readonly combat;
-  private readonly farms;
-  private farmVersion = -1;
+  private readonly housing: Housing;
   private readonly game: Runtime | undefined;
   private nextLight = 0;
   private harvestVersion = -1;
   private readonly harvest;
   private readonly workshop;
   private buildVersion = -1;
-  private readonly previewAuth: Runtime["auth"] | undefined;
-  constructor(game?: Runtime, previewAuth?: Runtime["auth"]) {
+
+  constructor(game:Runtime|undefined,housing:Housing) {
     super();
     this.game = game;
-    this.previewAuth = previewAuth;
-    this.farms = game?.farms ?? homesteads();
+    this.housing=housing;
     this.level = carve(game?.store.level ?? generate(worldSeed));
     this.workshop = game?.workshop ?? workshop(this.level);
     this.harvest = game?.gathering ?? gathering(this.level.props);
@@ -155,7 +155,8 @@ export class Meadow extends Room<{ state: WorldState }> {
   }
   override onCreate() {
     habitats(this.state, this.terrain);
-    this.onMessage(FARM, (client, raw: unknown) => this.farm(client, raw));
+    this.onMessage(FARM, (client) => client.send(FARMED,"Travel to your homestead first."));
+    this.onMessage(HOME,(client,raw:unknown)=>this.home(client,raw));
     this.onMessage(ROUTE, (client, raw: unknown) => {
       const body = this.bodies.get(client.sessionId);
       if (!body?.connected) {
@@ -211,6 +212,7 @@ export class Meadow extends Room<{ state: WorldState }> {
         body.subscription = new Subscription();
         body.quests.sync();
         client.send(INVENTORY, body.inventory);
+        this.homeInfo(body);
       }
     });
     this.onMessage(MOVE, (client, raw: unknown) => {
@@ -237,7 +239,7 @@ export class Meadow extends Room<{ state: WorldState }> {
   private step(dt: number) {
     this.state.tick = dayTick(Date.now());
     this.state.epoch = Math.floor(Date.now() / 1000);
-    this.farmVersion = this.farms.sync(this.farmVersion, this.state);
+
     this.buildVersion = this.workshop.sync(
       this.buildVersion,
       this.state.buildings
@@ -315,69 +317,55 @@ export class Meadow extends Room<{ state: WorldState }> {
       }
     }
   };
-  private farm(client: Client, raw: unknown) {
-    const body = this.bodies.get(client.sessionId);
-    if (!body?.connected) {
+  private homeInfo(body:Actor){
+    if(body.account)this.housing.info(body.account,body.client).catch(()=>reject(body.client));
+  }
+  private home(client:Client,raw:unknown) {
+    const body=this.bodies.get(client.sessionId);
+    const parsed=homeIntent.safeParse(raw);
+    if(!body?.connected||!body.account||!parsed.success){reject(client);return;}
+    const intent=parsed.data;
+    const now=this.clock.elapsedTime;
+    if(intent.action==="list"||intent.action==="favorite"){
+      const key=intent.action==="list"?"nextList":"nextPin";
+      if(body[key]>now){reject(client,"Wait a moment and try again.");return}
+      body[key]=now+(key==="nextList"?500:250);
+      this.housing.discover(client,body.account,intent).catch(()=>reject(client));
       return;
     }
-    const parsed = farmIntent.safeParse(raw);
-    const now = this.clock.elapsedTime;
-    if (!parsed.success || body.inventoryTask || now < body.nextFarm) {
-      client.send(FARMED, "Try again in a moment.");
-      return;
-    }
-    body.nextFarm = now + 200;
-    const hero = body.player;
-    const intent = parsed.data;
-    if (
-      !(hero.hp && hero.grounded) ||
-      hero.y !== surfaceY(this.state.skyline, hero.x) ||
-      plotAt(hero.x) !== intent.plot
-    ) {
-      client.send(FARMED, "Stand on this plot first.");
-      return;
-    }
-    if (intent.action === "eat" && hero.meal) {
-      client.send(FARMED, "Finish your current meal first.");
-      return;
-    }
-    const account = body.account ?? {
-      id: client.sessionId,
-      writer: client.sessionId,
-    };
-    body.inventoryTask = this.farms
-      .apply(
-        account,
-        body.inventory,
-        intent,
-        hero.name,
-        Math.floor(Date.now() / 1000)
-      )
-      .then((result) => {
-        if (typeof result === "string") {
-          if (body.connected) {
-            body.client.send(FARMED, result);
-          }
-          return;
+    if(intent.action==="settings"||intent.action==="return"){reject(client);return}
+    if(now<body.nextRoute){reject(client,"Wait a moment before travelling.");return}
+    body.nextRoute=now+350;
+    const account=body.account;
+    const player=body.player;
+    const ready=()=>Boolean(body.connected&&body.client===client&&!body.outside&&!body.inventoryTask&&player.hp&&player.grounded&&!player.swing&&player.y<=480&&player.y===surfaceY(this.state.skyline,player.x));
+    this.housing.request({
+      account,client,retire:body.retire,ready,
+      prepare:async()=>{
+        await body.quests.flush();
+        if(!ready()) return;
+        const {x,y}=player;
+        if(body.save){
+          Object.assign(body.save.latest,{x,y});
+          await body.save.flush();
+          if(!body.save.saved()||x!==player.x||y!==player.y)return;
         }
-        if (intent.action === "eat") {
-          hero.meal = intent.item;
-          hero.fedUntil = Math.floor(Date.now() / 1000) + foodSeconds;
-        }
-        body.inventory = result;
-        if (body.connected) {
-          body.client.send(INVENTORY, result);
-          body.client.send(FARMED, "");
-        }
-      })
-      .catch(() => {
-        if (body.connected) {
-          body.client.send(FARMED, "Farm save failed. Try again.");
-        }
-      })
-      .finally(() => {
-        body.inventoryTask = undefined;
-      });
+        const offset=Date.now()-this.clock.elapsedTime;
+        return {account:this.snapshot(body,account),hp:player.hp,meal:player.meal,fedUntil:player.fedUntil,healAt:offset+body.timers.healAt,potionAt:offset+body.nextPotion};
+      },
+      finish:()=>{
+        body.connected=false;
+        this.housing.forget(client);
+        this.bodies.delete(client.sessionId);
+        this.housing.forget(body.client);
+        this.state.players.delete(client.sessionId);
+        client.leave(TRAVELLED);
+      }
+    },intent).catch(()=>reject(client));
+  }
+  private snapshot(body:Actor,account:Account):Account{
+    const {weapon,armor,strength,vitality,xp}=body.player;
+    return {...account,xp,profile:profile.parse({weapon,armor,strength,vitality}),journal:body.quests.current(),inventory:body.inventory,position:body.save?.latest??account.position};
   }
   private trade(client: Client, raw: unknown) {
     const body = this.bodies.get(client.sessionId);
@@ -549,11 +537,8 @@ export class Meadow extends Room<{ state: WorldState }> {
           : true
       );
     }
-    if (work.action === "place" && body.player.y <= 480) {
-      const plot = plotAt(body.player.x);
-      if (plot && body.inventory.deed !== plot) {
-        return Promise.resolve("Only the owner can build on farmland.");
-      }
+    if(work.action==="place"&&Math.abs(body.player.x-WALK_X)<48&&body.player.y<=480){
+      return Promise.resolve("Keep the Moonstone gate clear.");
     }
     if (body.outside && (work.action === "place" || work.action === "pack")) {
       return Promise.resolve("Build outside the shop.");
@@ -689,40 +674,27 @@ export class Meadow extends Room<{ state: WorldState }> {
     _options: unknown,
     context: AuthContext
   ) {
-    if (this.previewAuth) {
-      return (await this.previewAuth.current(context.headers))?.look ?? false;
-    }
-    if (!this.game) {
-      return true;
-    }
-    try {
-      return (await this.game.auth.authenticate(context.headers)) ?? false;
-    } catch {
-      return false;
-    }
+    if(!this.housing.auth)return true;
+    return await this.housing.authenticate(context.headers).catch(()=>false);
   }
-  override async onJoin(client: Client, _options: unknown, auth: unknown) {
-    if (!this.game) {
-      this.enter(
-        client,
-        undefined,
-        this.previewAuth ? appearance.parse(auth) : undefined
-      );
+  override async onJoin(client: Client, options: unknown, auth: unknown) {
+    if(!this.housing.auth){this.enter(client);return}
+    if(typeof auth!=="string")throw new ServerError(401,"Guest required");
+    if (z.object({transfer:z.literal(true)}).safeParse(options).success){
+      await this.housing.accept(client,auth,this.roomId,undefined,trip=>this.enter(client,trip.account,trip));
       return;
     }
-    if (typeof auth !== "string") {
-      throw new ServerError(401, "Guest required");
-    }
-    try {
-      await this.game.ownership.join(auth, (account) =>
-        this.enter(client, account)
-      );
-    } catch {
+    try{
+      await this.housing.sessions.join(auth,async()=>{
+        const account=await this.housing.claim(auth);
+        return this.enter(client,account,this.housing.resume(auth));
+      });
+    }catch{
       // biome-ignore lint/style/useErrorCause: Keep driver details out of room errors.
-      throw new ServerError(503, "Cannot restore guest");
+      throw new ServerError(503,"Cannot restore guest");
     }
   }
-  private enter(client: Client, account?: Account, preview?: Appearance) {
+  private enter(client: Client, account?: Account, trip?: Journey) {
     const used = new Set(
       Array.from(this.bodies.values())
         .filter((entry) => entry.connected)
@@ -738,12 +710,12 @@ export class Meadow extends Room<{ state: WorldState }> {
     while (this.level.tiles[row * COLUMNS + column] === "0") {
       row += 1;
     }
-    const position =
+    const position = trip?{x:WALK_X,y:surfaceY(this.state.skyline,WALK_X)}:
       account?.position && safe(account.position, this.terrain)
         ? account.position
         : { x: column * TILE + TILE / 2, y: row * TILE };
     const player = new Player({
-      ...(account?.look ?? preview ?? defaults(slot)),
+      ...(account?.look ?? defaults(slot)),
       frame: 0,
       left: false,
       ...position,
@@ -752,11 +724,11 @@ export class Meadow extends Room<{ state: WorldState }> {
       foxRest: false,
       happy: false,
       ...(account?.profile ?? starter),
-      hp: maxHealth(account?.profile ?? starter),
+      hp: trip?.hp??maxHealth(account?.profile ?? starter),
       xp: account?.xp ?? 0,
       laureate: false,
-      meal: "",
-      fedUntil: 0,
+      meal: trip?.meal??"",
+      fedUntil: trip?.fedUntil??0,
       edge: account?.inventory.edge ?? 0,
       lining: account?.inventory.lining ?? 0,
       swing: 0,
@@ -801,7 +773,7 @@ export class Meadow extends Room<{ state: WorldState }> {
 
       stride: 0,
 
-      nextFarm: 0,
+      nextList:0,nextPin:0,
       nextRoute: 0,
       nextTrade: 0,
       nextPotion: 0,
@@ -814,6 +786,7 @@ export class Meadow extends Room<{ state: WorldState }> {
       subscription: undefined,
       save: undefined,
       retire: async () => {
+        this.housing.forget(body.client);
         this.state.players.delete(client.sessionId);
         this.bodies.delete(client.sessionId);
         if (body.connected) {
@@ -823,8 +796,10 @@ export class Meadow extends Room<{ state: WorldState }> {
         await body.inventoryTask;
         await body.quests.flush();
         await body.save?.flush();
+        if(account)this.housing.remember(this.snapshot(body,account));
       },
     };
+    if(trip){ const offset=this.clock.elapsedTime-Date.now(); body.nextPotion=trip.potionAt+offset;body.timers.healAt=trip.healAt+offset;}
     if (this.game && account) {
       body.save = checkpoint(this.game.store, account, position, (error) =>
         Meadow.warn(body, error)
@@ -840,6 +815,7 @@ export class Meadow extends Room<{ state: WorldState }> {
       return;
     }
     body.connected = false;
+    this.housing.forget(client);
     this.state.players.delete(client.sessionId);
     body.axis = 0;
     cancelAttack(body.player, body.timers);
@@ -868,6 +844,7 @@ export class Meadow extends Room<{ state: WorldState }> {
     body.connected = true;
     body.subscription = new Subscription();
     body.quests.sync();
+    this.homeInfo(body);
     client.send(INVENTORY, body.inventory);
   }
   override async onLeave(client: Client) {
@@ -876,8 +853,8 @@ export class Meadow extends Room<{ state: WorldState }> {
       return;
     }
     body.connected = false;
-    if (this.game && body.account) {
-      await this.game.ownership.leave(body.account.id, body.retire);
+    if (body.account) {
+      await this.housing.sessions.leave(body.account.id, body.retire);
     } else {
       await body.retire();
     }

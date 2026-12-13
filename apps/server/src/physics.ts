@@ -22,11 +22,11 @@ function solid(id: string | undefined) {
   return id !== undefined && id !== "0" && id !== "c" && id !== "9";
 }
 
-function horizontal(body: Body, axis: Direction, dt: number, terrain: Terrain) {
+function horizontal(body: Body, axis: Direction, dt: number, terrain: Terrain, width:number) {
   const { player } = body;
   const x = Math.max(
     10,
-    Math.min(WORLD_WIDTH - 10, player.x + axis * SPEED * dt)
+    Math.min(width - 10, player.x + axis * SPEED * dt)
   );
   const col = Math.floor((x + axis * HALF_WIDTH) / TILE);
   for (
@@ -69,7 +69,8 @@ export function advance(
   body: Body,
   axis: Direction,
   elapsedMs: number,
-  terrain: Terrain
+  terrain: Terrain,
+  width: number = WORLD_WIDTH
 ) {
   for (
     let remaining = Math.min(100, elapsedMs);
@@ -78,7 +79,7 @@ export function advance(
   ) {
     const dt = Math.min(10, remaining) / 1000;
     if (axis !== 0) {
-      body.player.x = horizontal(body, axis, dt, terrain);
+      body.player.x = horizontal(body, axis, dt, terrain,width);
     }
     body.player.y = vertical(body, dt, terrain);
   }

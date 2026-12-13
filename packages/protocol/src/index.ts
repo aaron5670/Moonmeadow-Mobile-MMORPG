@@ -9,11 +9,12 @@ import type { INGREDIENTS } from "./progression.ts";
 import { GEAR, trainIntent } from "./progression.ts";
 
 export * from "./farm.ts";
+export * from "./homes.ts";
 export * from "./hollow.ts";
 export * from "./market.ts";
 export * from "./progression.ts";
 export * from "./quests.ts";
-export const ROOM = "meadow_v17";
+export const ROOM = "meadow_v18";
 export const TILE = 16;
 export const COLUMNS = 512;
 export const ROWS = 128;
@@ -226,7 +227,8 @@ export const World = schema(
     tell: t.string(),
     aim: t.number(),
     pulse: t.uint16(),
-    plots: t.map(Plot),
+    gardens: t.map(Plot),
+    home: t.boolean(),
     skyline: t.string(),
     epoch: t.uint32(),
   },

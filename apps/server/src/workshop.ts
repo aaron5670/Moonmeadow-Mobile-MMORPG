@@ -9,8 +9,7 @@ import {
 } from "@rpg/protocol";
 import type { Sql, TransactionSql } from "postgres";
 import { z } from "zod";
-import type { Planting } from "./farm.ts";
-import { deed } from "./farm.ts";
+import { saveInventory } from "./harvest-storage.ts";
 
 const building = z.object({
   node: z
@@ -28,7 +27,6 @@ interface Builder {
 interface Change {
   bag: Inventory;
   placed?: Structure;
-  planting?: Planting;
   removed?: number;
 }
 const solid = /^[1-7]$/u;
@@ -56,7 +54,7 @@ function craft(bag: Inventory, item: keyof typeof recipes): Change | string {
   return { bag };
 }
 
-function change(
+export function workshopChange(
   work: Exclude<Work, Training>,
   inventory: Inventory,
   node: number,
@@ -89,29 +87,12 @@ function change(
   return { bag, placed: { node, owner, item: work.item } };
 }
 
-async function savePlot(
-  tx: TransactionSql,
-  schema: string,
-  owner: string,
-  { plot, revision, garden }: Planting
-) {
-  const farms = tx(`${schema}.homesteads`);
-  const rows =
-    revision === 0
-      ? await tx`insert into ${farms}(plot,owner,garden) values(${plot},${owner},${tx.json(garden)}) on conflict do nothing returning plot`
-      : await tx`update ${farms} set garden=${tx.json(garden)},revision=revision+1 where plot=${plot} and owner=${owner} and revision=${revision} returning plot`;
-  return rows.length === 1;
-}
-// A single action may change either a farm or one building alongside its inventory.
 async function updateWorld(
   tx: TransactionSql,
   schema: string,
   owner: string,
   result: Change
 ) {
-  if (result.planting) {
-    return savePlot(tx, schema, owner, result.planting);
-  }
   const table = tx(`${schema}.buildings`);
   if (result.placed) {
     const rows =
@@ -129,40 +110,16 @@ export async function workshopStorage(
   sql: Sql | TransactionSql,
   schema: string
 ) {
-  const plotsTable = sql(`${schema}.homesteads`);
-  const plots = deed
-    .array()
-    .parse(await sql`select plot,owner,revision,garden from ${plotsTable}`);
   const table = sql(`${schema}.buildings`);
   const initial = building
     .array()
     .parse(await sql`select node,owner,item from ${table}`);
   return {
     initial,
-    plots,
     save(account: Builder, previous: Inventory, result: Change) {
-      const commit = async (tx: TransactionSql) => {
-        const guests = tx(`${schema}.guests`);
-        const items = tx(`${schema}.inventory`);
-        const owner =
-          await tx`select id from ${guests} where id=${account.id} and writer=${account.writer} and expires_at>clock_timestamp() for update`;
-        if (!owner.length) {
-          return false;
-        }
-        // The guest lock also serializes pickups. Reject a stale bag before spending it.
-        const match =
-          await tx`select 1 where (select coalesce(jsonb_object_agg(item,quantity),'{}'::jsonb) from ${items} where guest_id=${account.id})=${tx.json(previous)}::jsonb`;
-        if (!match.length) {
-          return false;
-        }
-        if (!(await updateWorld(tx, schema, account.id, result))) {
-          return false;
-        }
-        await tx`delete from ${items} where guest_id=${account.id}`;
-        await tx`insert into ${items}(guest_id,item,quantity) select ${account.id}, key, value::int from jsonb_each_text(${tx.json(result.bag)}::jsonb)`;
-        return true;
-      };
-      return "savepoint" in sql ? sql.savepoint(commit) : sql.begin(commit);
+      return saveInventory(sql, schema, account, previous, result.bag, (tx) =>
+        updateWorld(tx, schema, account.id, result)
+      );
     },
   };
 }
@@ -212,7 +169,7 @@ export function workshop(
       if (busy.has(node)) {
         return "This spot is in use.";
       }
-      const result = change(
+      const result = workshopChange(
         work,
         inventory,
         node,

@@ -1,11 +1,11 @@
-import type { FarmIntent, Inventory, WorldState } from "@rpg/protocol";
-import { fruit, growSeconds, lots, Plot, season } from "@rpg/protocol";
+import type { FarmIntent, Inventory, Work } from "@rpg/protocol";
+import { BUILDINGS,fruit, growSeconds, season, TILE } from "@rpg/protocol";
 import { z } from "zod";
-import type { workshopStorage } from "./workshop.ts";
+import { workshopChange } from "./workshop.ts";
 
 const crop = z.enum(["", "carrot", "pumpkin"]);
 const timestamp = z.int().min(0).max(4_294_967_295);
-const garden = z.strictObject({
+export const garden = z.strictObject({
   title: z.string().max(40),
   left: crop,
   right: crop,
@@ -14,18 +14,11 @@ const garden = z.strictObject({
   pickAt: timestamp,
   bench: z.boolean(),
   planter: z.boolean(),
+ buildings: z.record(z.string().regex(/^(?:[0-9]|[1-5][0-9]|6[0-3])$/u),z.enum(BUILDINGS)).default({}),
 });
-type Garden = z.infer<typeof garden>;
-export const deed = z.object({
-  owner: z.uuid(),
-  plot: z.int().min(1).max(lots.length),
-  revision: z.int().positive(),
-  garden,
-});
-export interface Planting {
-  garden: Garden;
-  plot: number;
-  revision: number;
+export type GardenData=z.infer<typeof garden>;
+export function newGarden(name:string):GardenData {
+ return {title:name+"’s farm",left:"",right:"",leftAt:0,rightAt:0,pickAt:0,bench:false,planter:false,buildings:{}};
 }
 function use(bag: Inventory, item: keyof Inventory) {
   const count = bag[item] ?? 0;
@@ -40,7 +33,7 @@ function use(bag: Inventory, item: keyof Inventory) {
   return true;
 }
 type BedAction = Extract<FarmIntent, { bed: string }>;
-function tend(next: Garden, bag: Inventory, intent: BedAction, now: number) {
+function tend(next: GardenData, bag: Inventory, intent: BedAction, now: number) {
   const { bed } = intent;
   const planted = next[bed];
   const key = bed === "left" ? "leftAt" : "rightAt";
@@ -71,7 +64,7 @@ function tend(next: Garden, bag: Inventory, intent: BedAction, now: number) {
   return "";
 }
 function decorate(
-  next: Garden,
+  next: GardenData,
   bag: Inventory,
   { item, place }: Extract<FarmIntent, { action: "decorate" }>
 ) {
@@ -104,11 +97,9 @@ function cook(bag: Inventory, item: "soup" | "tart") {
   bag[item] = (bag[item] ?? 0) + 1;
   return "";
 }
-function change(next: Garden, bag: Inventory, intent: FarmIntent, now: number) {
+function change(next: GardenData, bag: Inventory, intent: FarmIntent, now: number) {
   switch (intent.action) {
-    case "claim":
-      bag.deed = intent.plot;
-      return "";
+
     case "pick": {
       if (now < next.pickAt) {
         return "Fruit is still growing.";
@@ -128,105 +119,21 @@ function change(next: Garden, bag: Inventory, intent: FarmIntent, now: number) {
       return tend(next, bag, intent, now);
   }
 }
-export function homesteads(
-  store?: Awaited<ReturnType<typeof workshopStorage>>
-) {
-  const registry = new Map(store?.plots.map((row) => [row.plot, row]));
-  const busy = new Set<number>();
-  let version = 0;
-  function prepare(
-    owner: string,
-    bag: Inventory,
-    intent: FarmIntent,
-    name: string
-  ) {
-    const { plot } = intent;
-    const current = registry.get(plot);
-    if (intent.action === "claim") {
-      if (current) {
-        return "Someone owns this plot.";
-      }
-      if (
-        bag.deed ||
-        Array.from(registry.values()).some((row) => row.owner === owner)
-      ) {
-        return "You already have a homestead.";
-      }
-      return {
-        plot,
-        owner,
-        revision: 0,
-        garden: garden.parse({
-          title: `${name}’s farm`,
-          left: "",
-          right: "",
-          leftAt: 0,
-          rightAt: 0,
-          pickAt: 0,
-          bench: false,
-          planter: false,
-        }),
-      };
-    }
-    if (!current || current.owner !== owner || bag.deed !== plot) {
-      return "Only the owner can tend this farm.";
-    }
-    return { ...current, garden: { ...current.garden } };
-  }
-  return {
-    sync(last: number, world: WorldState) {
-      if (last === version) {
-        return version;
-      }
-      for (const [number, row] of registry) {
-        const key = String(number);
-        const existing = world.plots.get(key);
-        if (existing) {
-          Object.assign(existing, row.garden);
-          existing.revision = row.revision;
-        } else {
-          world.plots.set(
-            key,
-            new Plot({ ...row.garden, revision: row.revision })
-          );
-        }
-      }
-      return version;
-    },
-    async apply(
-      account: { id: string; writer: string },
-      current: Inventory,
-      intent: FarmIntent,
-      name: string,
-      now: number
-    ): Promise<Inventory | string> {
-      const { plot } = intent;
-      if (busy.has(plot)) {
-        return "This plot is busy.";
-      }
-      const next = prepare(account.id, current, intent, name);
-      if (typeof next === "string") {
-        return next;
-      }
-      const bag = { ...current };
-      const error = change(next.garden, bag, intent, now);
-      if (error) {
-        return error;
-      }
-      busy.add(plot);
-      try {
-        if (
-          store &&
-          !(await store.save(account, current, { bag, planting: next }))
-        ) {
-          return "Farm save rejected. Reconnect and try again.";
-        }
-        registry.set(plot, { ...next, revision: next.revision + 1 });
-        version += 1;
-        return bag;
-      } finally {
-        busy.delete(plot);
-      }
-    },
-  };
+
+export function cultivate(current:GardenData, inventory:Inventory,intent:FarmIntent, now:number) {
+ const next={...current};
+ const bag={...inventory};
+ const error=change(next,bag,intent,now);
+ return error || {garden:next,bag};
+}
+export function furnish(current:GardenData, inventory:Inventory, intent:Extract<Work,{action:"place"|"pack"|"craft"}>,x:number,owner:string){
+ const column=Math.floor(x/TILE);
+ if(intent.action==="place" && column>=24 && column<=41) return "Keep the cottage, garden and gate clear.";
+ const item=current.buildings[column];
+ const result=workshopChange(intent,inventory,column,owner,item?{node:column,owner,item}:undefined);
+ if(typeof result==="string")return result;
+ const buildings={...current.buildings};
+ if(result.placed) buildings[column]=result.placed.item;
+ if(result.removed!==undefined) delete buildings[column];
+ return {garden:{...current,buildings},bag:result.bag};
 }

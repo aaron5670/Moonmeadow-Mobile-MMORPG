@@ -1,27 +1,29 @@
-import type { Garden, WorldState } from "@rpg/protocol";
+import type { Garden, HomeSummary, WorldState } from "@rpg/protocol";
 import {
-  destination,
   gateX,
   goodsFromFarm,
   guides,
-  lots,
+  HOME_X,
+  HOME_Y,
   season,
   seasons,
   surfaceY,
   villagers,
+  WALK_X,
 } from "@rpg/protocol";
-import type Phaser from "phaser";
+import Phaser from "phaser";
 
 export function loadFarm(scene: Phaser.Scene) {
   for (const key of [
+    "moon-gate",
+    "moon-crest",
+    "walk-lantern",
     "sprout",
     "cottage",
     ...seasons.map((s) => s.name.toLowerCase()),
     ...goodsFromFarm,
   ]) {
-    if (key !== "deed") {
-      scene.load.image(key, `/assets/${key}.png`);
-    }
+    scene.load.image(key, `/assets/${key}.png`);
   }
 }
 function label(scene: Phaser.Scene, x: number, y: number, title: string) {
@@ -159,113 +161,149 @@ function town(g: Brush, skyline: string) {
     }
   }
 }
-function trail(
-  scene: Phaser.Scene,
-  skyline: string,
-  visit: (plot: number) => void
-) {
-  const brush = scene.add.graphics().setDepth(0.15);
+type Layer = Phaser.GameObjects.Layer;
+type Visit = (home?: HomeSummary) => void;
+const tap = Phaser.Input.Events.GAMEOBJECT_POINTER_UP;
+function shine(g: Brush, x: number, y: number) {
+  for (let r = 19; r > 2; r -= 3) {
+    g.fillStyle(0xff_b4_54, 0.07).fillCircle(x, y, r);
+  }
+}
+function moonGate(layer: Layer, x: number, y: number, open: () => void) {
+  const { scene } = layer;
+  const gate = scene.add
+    .image(x, y, "moon-gate")
+    .setOrigin(0.5, 1)
+    .setInteractive({ useHandCursor: true })
+    .on(tap, open);
+  const crest = scene.add.image(x, y - 44, "moon-crest");
+  const lights = scene.add.graphics();
+  shine(lights, x - 26, y - 25);
+  shine(lights, x + 26, y - 25);
+  layer.add([gate, crest, lights]);
+}
+function trail(layer: Layer, skyline: string, visit: Visit) {
+  const { scene } = layer;
+  const brush = scene.add.graphics().setDepth(-1);
   town(brush, skyline);
   post(brush, 4076, 384);
-  scene.add
-    .zone(4076, 365, 24, 36)
+  const open = () => visit();
+  const zone = scene.add
+    .zone(4076, 365, 32, 36)
     .setInteractive({ useHandCursor: true })
-    .on("pointerup", () => visit(0));
+    .on(tap, open);
   arch(brush, gateX, surfaceY(skyline, gateX));
+  const y = surfaceY(skyline, WALK_X);
+  foundation(brush, skyline, WALK_X, 24);
+  moonGate(layer, WALK_X, y, open);
   const signs = [
     label(scene, 4104, 338, "← Willowbrook  ·  Hollow →")
       .setInteractive({ useHandCursor: true })
-      .on("pointerup", () => visit(0)),
+      .on(tap, open),
     label(scene, gateX, surfaceY(skyline, gateX) - 48, "Crystal Hollow"),
     label(scene, 3800, surfaceY(skyline, 3800) - 83, "✦ Willowbrook ✦"),
+    label(scene, WALK_X, y - 62, "Lantern Walk")
+      .setInteractive({ useHandCursor: true })
+      .on(tap, open),
   ];
-  return () => {
-    for (const sign of signs) {
-      fitSign(sign);
-    }
-  };
+  layer.add([brush, zone, ...signs]);
+  return signs;
 }
-function bedView(scene: Phaser.Scene, skyline: string, x: number) {
-  const y = surfaceY(skyline, x);
-  const soil = scene.add.graphics().setPosition(x, y).setDepth(0.46);
+// The first lanterns flank the gate. The rest follow the western trail.
+function lanternX(index: number) {
+  return WALK_X + (index === 1 ? 64 : -64 - 80 * Math.max(0, index - 1));
+}
+export function nearbyLantern(x: number, homes: readonly HomeSummary[]) {
+  return homes.find((_, index) => Math.abs(x - lanternX(index)) <= 23);
+}
+function lanterns(
+  layer: Layer,
+  skyline: string,
+  homes: readonly HomeSummary[],
+  visit: Visit
+) {
+  const { scene } = layer;
+  const lights = scene.add.graphics().setDepth(-1);
+  layer.add(lights);
+  return homes.map((home, index) => {
+    const x = lanternX(index);
+    const y = surfaceY(skyline, x);
+    const select = () => visit(home);
+    const lamp = scene.add
+      .image(x, y, "walk-lantern")
+      .setOrigin(0.5, 1)
+      .setInteractive({ useHandCursor: true })
+      .on(tap, select);
+    const icon = scene.add.image(x, y - 31, home.motif);
+    const title = label(
+      scene,
+      x,
+      y - 52,
+      home.pinned ? `★ ${home.name}` : home.name
+    )
+      .setInteractive({ useHandCursor: true })
+      .on(tap, select);
+    shine(lights, x, y - 31);
+    layer.add([lamp, icon, title]);
+    return title;
+  });
+}
+function bedView(layer: Layer, x: number) {
+  const { scene } = layer;
+  const soil = scene.add.graphics().setPosition(x, HOME_Y);
   soil.fillStyle(0x39_1e_32).fillRect(-12, -3, 24, 7);
   soil.fillStyle(0xa3_54_42).fillRect(-11, -2, 22, 4);
   soil.fillStyle(0xf4_9c_55).fillRect(-11, -2, 22, 1);
   for (let i = -9; i < 11; i += 5) {
     soil.fillStyle(0x67_2c_37).fillRect(i, 0, 3, 2);
   }
-  const plant = scene.add
-    .image(x, y - 1, "sprout")
-    .setOrigin(0.5, 1)
-    .setDepth(0.49);
+  const plant = scene.add.image(x, HOME_Y - 1, "sprout").setOrigin(0.5, 1);
+  layer.add([soil, plant]);
   return (crop: string, at: number, now: number) => {
     plant.setVisible(Boolean(crop));
-    if (!crop) {
-      return;
+    if (crop) {
+      plant
+        .setTexture(at > 0 && now >= at ? crop : "sprout")
+        .setScale(at ? 1 : 0.6)
+        .setAlpha(at ? 1 : 0.65);
     }
-    const ripe = at > 0 && now >= at;
-    plant
-      .setTexture(ripe ? crop : "sprout")
-      .setScale(at ? 1 : 0.6)
-      .setAlpha(at ? 1 : 0.65);
   };
 }
-function plotView(
-  scene: Phaser.Scene,
-  skyline: string,
-  index: number,
-  visit: (plot: number) => void
-) {
-  const x = destination(index);
-  const y = surfaceY(skyline, x);
-  const available = `Plot ${index} · Available`;
-  const title = label(scene, x, y - 62, available);
-  title
-    .setInteractive({ useHandCursor: true })
-    .on("pointerup", () => visit(index));
-  const sign = scene.add.graphics().setDepth(0.2);
-  post(sign, x - 19, surfaceY(skyline, x - 19));
-  const picture = (offset: number, key: string) =>
-    scene.add
-      .image(x + offset, surfaceY(skyline, x + offset), key)
-      .setOrigin(0.5, 1)
-      .setDepth(0.4)
-      .setVisible(false);
-  scene.add
-    .zone(x - 19, surfaceY(skyline, x - 19) - 24, 32, 28)
-    .setInteractive({ useHandCursor: true })
-    .on("pointerup", () => visit(index));
-  const tree = picture(-67, "spring");
-  const house = picture(67, "cottage")
-    .setInteractive({ useHandCursor: true })
-    .on("pointerup", () => visit(index));
-  const porch = scene.add.graphics().setDepth(0.25).setVisible(false);
-  foundation(porch, skyline, house.x, 20);
-  const bench = picture(-45, "bench");
-  const planter = picture(43, "planter");
-  const fruits = [
-    [-15, -24],
-    [9, -18],
-    [-5, -38],
-    [16, -32],
-  ].map(([dx, dy]) =>
-    scene.add
-      .image(tree.x + (dx ?? 0), tree.y + (dy ?? 0), "cherry")
-      .setDepth(0.41)
-      .setScale(0.8)
-      .setVisible(false)
+function orchard(layer: Layer, open: () => void, tend: () => void) {
+  const { scene } = layer;
+  const picture = (offset: number, key: string) => {
+    const item = scene.add
+      .image(HOME_X + offset, HOME_Y, key)
+      .setOrigin(0.5, 1);
+    layer.add(item);
+    return item;
+  };
+  moonGate(layer, HOME_X - 112, HOME_Y, open);
+  picture(-10, "cottage").setInteractive({ useHandCursor: true }).on(tap, tend);
+  const bench = picture(-50, "bench");
+  const planter = picture(12, "planter");
+  const tree = picture(104, "spring");
+  const fruits = (
+    [
+      [-15, -24],
+      [9, -18],
+      [-5, -38],
+      [16, -32],
+    ] as const
+  ).map(([dx, dy]) =>
+    scene.add.image(tree.x + dx, tree.y + dy, "cherry").setScale(0.8)
   );
-  const left = bedView(scene, skyline, x - 23);
-  const right = bedView(scene, skyline, x + 23);
-  let revision = 0;
-  function update(garden: Garden, now: number) {
-    ({ revision } = garden);
-    porch.setVisible(true);
-    title.setText(garden.title);
-    sign.setVisible(false);
+  layer.add(fruits);
+  const left = bedView(layer, HOME_X + 30);
+  const right = bedView(layer, HOME_X + 62);
+  const gardenZone = scene.add
+    .zone(HOME_X + 74, HOME_Y - 13, 112, 32)
+    .setInteractive({ useHandCursor: true })
+    .on(tap, tend);
+  layer.add(gardenZone);
+  return (garden: Garden, now: number) => {
     const current = season(now);
-    tree.setVisible(true).setTexture(current.name.toLowerCase());
-    house.setVisible(true);
+    tree.setTexture(current.name.toLowerCase());
     for (const item of fruits) {
       item.setTexture(current.fruit).setVisible(now >= garden.pickAt);
     }
@@ -273,54 +311,60 @@ function plotView(
     planter.setVisible(garden.planter);
     left(garden.left, garden.leftAt, now);
     right(garden.right, garden.rightAt, now);
-  }
-  return {
-    title,
-    update,
-    clear() {
-      revision = 0;
-      title.setText(available);
-      sign.setVisible(true);
-      for (const item of [porch, tree, house, bench, planter, ...fruits]) {
-        item.setVisible(false);
-      }
-      left("", 0, 0);
-      right("", 0, 0);
-    },
-    get revision() {
-      return revision;
-    },
   };
 }
-export function fields(scene: Phaser.Scene, visit: (plot: number) => void) {
-  let road: ReturnType<typeof trail> | undefined;
-  const farms = new Map<number, ReturnType<typeof plotView>>();
+export function fields(scene: Phaser.Scene, visit: Visit, tend: () => void) {
+  let layer: Layer | undefined;
+  let lights: Layer | undefined;
+  let signs: Phaser.GameObjects.Text[] = [];
+  let labels: Phaser.GameObjects.Text[] = [];
+  let update: ReturnType<typeof orchard> | undefined;
+  let current: readonly HomeSummary[] | undefined;
   let last = -1;
-  return (state: WorldState) => {
+  let revision = -1;
+  function reset() {
+    layer?.destroy();
+    lights?.destroy();
+    layer = undefined;
+    lights = undefined;
+    update = undefined;
+    current = undefined;
+    signs = [];
+    labels = [];
+    last = -1;
+    revision = -1;
+  }
+  function draw(state: WorldState, homes: readonly HomeSummary[]) {
+    if (state.home) {
+      const garden = state.gardens.get("yard");
+      if (garden && (last !== state.epoch || revision !== garden.revision)) {
+        layer ??= scene.add.layer().setDepth(0.4);
+        update ??= orchard(layer, () => visit(), tend);
+        update(garden, state.epoch);
+        ({ revision } = garden);
+        last = state.epoch;
+      }
+      return;
+    }
     if (!state.skyline) {
       return;
     }
-    const { midPoint } = scene.cameras.main;
-    road ??= trail(scene, state.skyline, visit);
-    road();
-    const tick = state.epoch !== last;
-    last = state.epoch;
-    for (let index = 1; index <= lots.length; index += 1) {
-      if (Math.abs(midPoint.x - destination(index)) > 380) {
-        continue;
-      }
-      const existing = farms.get(index);
-      const view = existing ?? plotView(scene, state.skyline, index, visit);
-      if (!existing) {
-        farms.set(index, view);
-      }
-      const garden = state.plots.get(String(index));
-      if (garden && (tick || garden.revision !== view.revision)) {
-        view.update(garden, state.epoch);
-      } else if (!garden && view.revision) {
-        view.clear();
-      }
-      fitSign(view.title);
+    if (!layer) {
+      layer = scene.add.layer().setDepth(0.15);
+      signs = trail(layer, state.skyline, visit);
     }
-  };
+    if (current !== homes) {
+      lights?.destroy();
+      lights = scene.add.layer().setDepth(0.2);
+      labels = lanterns(lights, state.skyline, homes, visit);
+      current = homes;
+    }
+    for (const sign of signs) {
+      fitSign(sign);
+    }
+    for (const sign of labels) {
+      fitSign(sign);
+    }
+  }
+  return { draw, reset };
 }

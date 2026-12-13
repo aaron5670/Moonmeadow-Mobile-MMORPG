@@ -89,5 +89,5 @@ export function adventures(
       send({ book, error: "Check your journal for the next step." });
     }
   }
-  return { survey, act, sync: () => send({ book }), flush: () => pending };
+  return { survey, act, current:()=>book, sync: () => send({ book }), flush: () => pending };
 }

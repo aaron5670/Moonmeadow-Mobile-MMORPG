@@ -21,7 +21,6 @@ type Hero = InstanceType<typeof Player>;
 type Enemy = InstanceType<typeof Slime>;
 type Play = ReturnType<typeof audioMixer>["play"];
 const farmSounds = {
-  claim: "reward",
   plant: "gather",
   water: "water",
   pick: "pickup",

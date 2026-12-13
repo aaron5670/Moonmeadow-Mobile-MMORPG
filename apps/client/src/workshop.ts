@@ -37,6 +37,7 @@ export function workshopHud(
     throw new Error("Missing gear panel");
   }
   let pending: Work | undefined;
+  let editable = true;
   const submit = (work: Work) => {
     if (pending) {
       return;
@@ -118,6 +119,13 @@ export function workshopHud(
   });
   return {
     page,
+    access(home: boolean, owner: boolean) {
+      editable = !home || owner;
+      make.toggleAttribute("hidden", !editable);
+      gear?.toggleAttribute("hidden", home);
+      pack.hidden = true;
+      page(false);
+    },
     sync: kit.sync,
     update(inventory: Inventory) {
       kit.items(inventory);
@@ -127,7 +135,7 @@ export function workshopHud(
     },
     location(value: string | undefined) {
       const item = BUILDINGS.find((key) => key === value);
-      pack.hidden = !item;
+      pack.hidden = !(editable && item);
       if (item) {
         pack.textContent = `Pack up ${names[item].toLowerCase()}`;
       }

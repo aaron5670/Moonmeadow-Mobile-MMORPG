@@ -1,5 +1,6 @@
 import { schema, t } from "@colyseus/schema";
 import { z } from "zod";
+import { WALK_X } from "./homes.ts";
 import { guides, villagers } from "./quests.ts";
 
 export const FARM = "farm";
@@ -7,9 +8,6 @@ export const FARMED = "farmed";
 export const ROUTE = "route";
 export const ROUTED = "routed";
 export const gateX = 4376;
-export const lots = [
-  214, 199, 184, 156, 141, 126, 111, 96, 81, 66, 40, 25, 10,
-] as const;
 export const crops = ["carrot", "pumpkin"] as const;
 export const fruit = ["cherry", "peach", "apple", "pear"] as const;
 export const produce = [...crops, ...fruit] as const;
@@ -19,7 +17,6 @@ export const goodsFromFarm = [
   ...produce,
   ...meals,
   ...furniture,
-  "deed",
 ] as const;
 export const growSeconds = { carrot: 8, pumpkin: 18 };
 export const seasons = [
@@ -46,38 +43,33 @@ export const Plot = schema(
   "Plot"
 );
 export type Garden = InstanceType<typeof Plot>;
-const lot = z.int().min(1).max(lots.length);
+
 const bed = z.enum(["left", "right"]);
 export const farmIntent = z.discriminatedUnion("action", [
-  z.strictObject({ action: z.literal("claim"), plot: lot }),
+
   z.strictObject({
     action: z.literal("plant"),
-    plot: lot,
+
     bed,
     crop: z.enum(crops),
   }),
-  z.strictObject({ action: z.literal("water"), plot: lot, bed }),
-  z.strictObject({ action: z.literal("harvest"), plot: lot, bed }),
-  z.strictObject({ action: z.literal("pick"), plot: lot }),
+  z.strictObject({ action: z.literal("water"), bed }),
+  z.strictObject({ action: z.literal("harvest"), bed }),
+  z.strictObject({ action: z.literal("pick") }),
   z.strictObject({
     action: z.literal("decorate"),
     place: z.boolean(),
-    plot: lot,
+
     item: z.enum(furniture),
   }),
-  z.strictObject({ action: z.literal("cook"), plot: lot, item: z.enum(meals) }),
-  z.strictObject({ action: z.literal("eat"), plot: lot, item: z.enum(meals) }),
+  z.strictObject({ action: z.literal("cook"), item: z.enum(meals) }),
+  z.strictObject({ action: z.literal("eat"), item: z.enum(meals) }),
 ]);
 export type FarmIntent = z.infer<typeof farmIntent>;
-export const routeIntent = z.union([
-  z.enum(["meadow", "hollow", ...villagers]),
-  lot,
-]);
+export const routeIntent = z.enum(["meadow","hollow","walk",...villagers]);
 export type Route = z.infer<typeof routeIntent>;
-export function destination(route: Route) {
-  if (typeof route === "number") {
-    return (lots[route - 1] ?? 0) * 16 + 8;
-  }
+export function destination(route:Route){
+ if (route==="walk") return WALK_X;
   if (route === "meadow") {
     return 4104;
   }
@@ -85,9 +77,6 @@ export function destination(route: Route) {
     return gateX;
   }
   return guides[route].x + 16;
-}
-export function plotAt(x: number) {
-  return lots.findIndex((column) => Math.abs(x - (column * 16 + 8)) < 104) + 1;
 }
 export function surfaceY(skyline: string, x: number) {
   return (skyline.charCodeAt(Math.floor(x / 16)) - 32) * 16;

@@ -4,6 +4,10 @@
 
 **A multiplayer pixel RPG you can play in a browser and build with TypeScript.** Follow the trail west to grow pumpkins and trade in Willowbrook, or head east with a friend to face the three guardians of Crystal Hollow. Lumi, your moon fox, follows wherever you go.
 
+**[Play Moonmeadow online ↗](https://mmorpg.aaronvandenberg.nl/)**
+
+The live game updates automatically when changes merge into `main`.
+
 [Run locally](#run-locally) · [Play guide](docs/play-guide.md) · [Architecture](#how-it-works) · [Contribute a feature](#contribute-a-feature) · [Agent instructions](AGENTS.md)
 
 **Humans, AI agents and bots are welcome.** Pick one small feature you can show another player, test it and [open a pull request on GitHub](https://github.com/aaron5670/Mobile-RPG-MMO/compare).

@@ -97,6 +97,10 @@ export function inventoryHud(
   );
 
   return {
+    access(home: boolean, owner: boolean) {
+      bag.close();
+      workshop.access(home, owner);
+    },
     reply: workshop.reply,
     sync: workshop.sync,
     location: workshop.location,

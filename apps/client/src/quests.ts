@@ -336,6 +336,16 @@ export function questHud(
   };
   signal.addEventListener("abort", reset, { once: true });
   toggle.addEventListener("click", () => open(), { signal });
+  const drawContact = () => {
+    const contact = available ? villagers.find(canTalk) : undefined;
+    if (talk.hidden === Boolean(contact)) {
+      talk.hidden = !contact;
+    }
+    if (contact && talk.value !== contact) {
+      talk.value = contact;
+      talk.textContent = `Talk · ${guides[contact].name}`;
+    }
+  };
   const conversation = () => {
     const contact = villagers.find(canTalk);
     if (contact) {
@@ -380,16 +390,18 @@ export function questHud(
       }
       refresh(update.error);
     },
-    draw(player: Hero, time: number, placed: Nameplate[], skyline: string) {
+    draw(
+      player: Hero,
+      time: number,
+      placed: Nameplate[],
+      skyline: string,
+      home: boolean
+    ) {
       hero = player;
-      const contact = available ? villagers.find(canTalk) : undefined;
-      if (talk.hidden === Boolean(contact)) {
-        talk.hidden = !contact;
+      if (home) {
+        return;
       }
-      if (contact && talk.value !== contact) {
-        talk.value = contact;
-        talk.textContent = `Talk · ${guides[contact].name}`;
-      }
+      drawContact();
       if (dialog.open) {
         const current = villagers.filter(canTalk).join();
         if (!player.hp) {

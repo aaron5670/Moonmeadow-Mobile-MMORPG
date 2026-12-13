@@ -13,20 +13,27 @@
   line-height: 1.35;
 }
 #atlas button,
-#atlas select {
+#atlas input {
   width: auto;
   min-height: 44px;
   padding: 0 10px;
   touch-action: pan-y;
 }
-#atlas select {
+#atlas input {
+  flex: 1;
   width: 100%;
+  min-width: 0;
   font: inherit;
   font-size: 16px;
   color: #ede5ff;
   background: #322d4b;
   border: 1px solid #82739c;
   border-radius: 7px;
+}
+#atlas button:focus-visible,
+#atlas input:focus-visible {
+  outline: 2px solid #ffe6a3;
+  outline-offset: 1px;
 }
 #atlas .topline {
   gap: 6px;
@@ -94,8 +101,13 @@
 }
 
 #atlas-status {
+  position: sticky;
+  bottom: 0;
+  padding: 6px;
+
   margin-top: 6px;
   color: #b6f8c5;
+  background: #201c3b;
 }
 #atlas-status:empty {
   display: none;
@@ -171,5 +183,43 @@
 @media (max-height: 520px) {
   .valley {
     display: none;
+  }
+}
+
+#atlas form {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+#atlas .pin {
+  min-width: 44px;
+  font-size: 22px;
+  color: #ffdf88;
+}
+#atlas .farm-tabs button:has(img) {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  align-items: center;
+  height: auto;
+  padding: 8px 4px;
+}
+#atlas .route:hover {
+  background: #413b62;
+  border-color: #a197c1;
+}
+#atlas .farm-line strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#atlas section > button:not(.route) {
+  margin: 4px 8px 8px 0;
+}
+#atlas h2:not(:first-child) {
+  margin-top: 13px;
+}
+@media (orientation: landscape) and (min-width: 650px) {
+  #atlas:not(:has(.destinations)) {
+    width: min(580px, 94vw);
   }
 }

@@ -227,7 +227,11 @@ export function combatHud(
   window.addEventListener(
     "keydown",
     (event) => {
-      if (event.repeat || document.querySelector("dialog[open]")) {
+      if (
+        attack.hidden ||
+        event.repeat ||
+        document.querySelector("dialog[open]")
+      ) {
         return;
       }
       if (event.code === "KeyJ") {
@@ -273,7 +277,12 @@ export function combatHud(
   return {
     reset,
     draw(world: WorldState, self: Hero, time: number) {
-      drawSlimes(world, self, time);
+      if (attack.hidden !== world.home) {
+        attack.hidden = world.home;
+      }
+      if (!world.home) {
+        drawSlimes(world, self, time);
+      }
       const label = `${self.hp} HP · ${self.xp} XP`;
       const maximum = maxHealth(self);
       if (stats.textContent !== label || hp.max !== maximum) {
@@ -281,14 +290,20 @@ export function combatHud(
         stats.replaceChildren(`${self.hp} HP`, experience);
         hp.max = maximum;
         hp.value = self.hp;
-        heal.hidden = !self.hp || self.hp >= hp.max;
+        heal.hidden = world.home || !self.hp || self.hp >= hp.max;
         fallen.hidden = self.hp !== 0;
         if (self.hp === 0) {
           document.querySelector<HTMLDialogElement>("dialog[open]")?.close();
         }
       }
-      disable(attack, !(self.hp && self.grounded) || self.swing !== 0);
-      disable(heal, !self.hp || self.hp === maximum || self.healWait > 0);
+      disable(
+        attack,
+        world.home || !(self.hp && self.grounded) || self.swing !== 0
+      );
+      disable(
+        heal,
+        world.home || !self.hp || self.hp === maximum || self.healWait > 0
+      );
       const text = self.healWait ? `${self.healWait}s` : "+ Heal";
       if (heal.textContent !== text) {
         heal.textContent = text;

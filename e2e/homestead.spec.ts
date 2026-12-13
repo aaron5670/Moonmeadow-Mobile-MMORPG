@@ -1,0 +1,158 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { enter } from "./enter.js";
+
+const portrait = { width: 390, height: 844 };
+const landscape = { width: 844, height: 390 };
+function atlas(page: Page) {
+  const dialog = page.locator("#atlas");
+  const button = (name: string) =>
+    dialog.getByRole("button", { name, exact: true });
+  const route = (title: string) =>
+    dialog.locator(".route").filter({ hasText: title });
+  const search = async (name: string) => {
+    const input = dialog.getByRole("searchbox", { name: "Exact player name" });
+    await input.fill(name);
+    await input.press("Enter");
+  };
+  return { dialog, button, route, search };
+}
+
+test("Lantern Walk, public visits and a private gate", async ({
+  page,
+  browser,
+}, info) => {
+  test.setTimeout(60_000);
+  const errors: string[] = [];
+  const visitor = await browser.newPage({
+    locale: "nl-NL",
+    hasTouch: true,
+    viewport: portrait,
+  });
+  page.on("pageerror", (error) => errors.push(error.message));
+  visitor.on("pageerror", (error) => errors.push(error.message));
+  const owner = atlas(page);
+  const guest = atlas(visitor);
+  await enter(page);
+  await enter(visitor);
+  await expect(page.locator("#status")).toHaveText("2 online");
+  await page.keyboard.press("m");
+  await expect(owner.route("Start my homestead")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(owner.dialog).toContainText(
+    "Anyone can visit, even when you’re away. Only you can make changes."
+  );
+  await expect(owner.button("Public")).toHaveAttribute("aria-pressed", "true");
+  await page.setViewportSize(portrait);
+  await expect(owner.button("Public")).toHaveAttribute("aria-pressed", "true");
+  await page.screenshot({ path: info.outputPath("create.png") });
+  await owner.button("Create and travel").tap();
+  const address = page.locator("#home-location");
+  await expect(address).toContainText("’s farm · Public");
+  const name = (await address.innerText()).split("’s farm")[0] ?? "";
+  expect(name).toBeTruthy();
+  await expect(visitor.locator("#status")).toHaveText("1 online");
+  await page.keyboard.press("m");
+  await owner.route("Home settings").tap();
+  await owner.button("Cherry").tap();
+  await owner.button("Save motif").tap();
+  await expect(owner.dialog).toContainText("Home settings saved.");
+  await page.keyboard.press("Escape");
+  await visitor.locator("#travel").tap();
+  await guest.route("Visit homes").tap();
+  await guest.button("Random").tap();
+  await expect(guest.dialog.locator(".farm-line")).toHaveCount(1);
+  await guest.search(name.slice(0, -1));
+  await expect(guest.dialog).toContainText("This home is unavailable.");
+  await guest.search(name.toLowerCase());
+  await expect(guest.dialog).toContainText("Cherry lantern");
+  await guest.button(`Pin ${name}`).tap();
+  await expect(guest.button(`Unpin ${name}`)).toBeVisible();
+  await guest.button("Favorites").tap();
+  await expect(guest.button(`Unpin ${name}`)).toBeVisible();
+  await visitor.screenshot({ path: info.outputPath("favorites.png") });
+  await visitor.keyboard.press("Escape");
+  await expect(visitor.locator("#atlas")).toBeHidden();
+  await visitor.setViewportSize(landscape);
+  await visitor.keyboard.press("m");
+  await guest.route("Lantern Walk").tap();
+  await expect(visitor.locator("#tend")).toHaveText("Lantern Walk");
+  await visitor.keyboard.press("g");
+  await expect(guest.route("Visit homes")).toBeVisible();
+  await visitor.keyboard.press("Escape");
+  await visitor.screenshot({ path: info.outputPath("gate.png") });
+  // The first pinned lantern stands on the terrace just west of the gate.
+  await visitor.touchscreen.tap(290, 143);
+  await expect(guest.dialog).toContainText("Cherry lantern");
+  await guest.button("Visit").tap();
+  const visiting = visitor.locator("#home-location");
+  await expect(visiting).toHaveText(`Visiting ${name}’s farm`);
+  await expect(page.locator("#status")).toHaveText("2 online");
+  await expect(visitor.locator("#attack")).toBeHidden();
+  await expect(visitor.locator("#gather")).toBeHidden();
+  await visitor.keyboard.press("i");
+  await expect(visitor.locator("#inventory")).toBeVisible();
+  await expect(visitor.locator("#make")).toBeHidden();
+  await expect(visitor.locator("#pack")).toBeHidden();
+  await expect(visitor.locator("#gear")).toBeHidden();
+  await visitor.keyboard.press("Escape");
+  await visitor.keyboard.press("q");
+  await expect(visitor.locator("#quests")).toContainText("Quest journal");
+  await visitor.keyboard.press("Escape");
+  await visitor.keyboard.press("g");
+  await expect(guest.dialog).toContainText(
+    "Only the owner can make changes here."
+  );
+  await expect(guest.dialog).not.toContainText("Tend farm");
+  await expect(guest.dialog).not.toContainText("Home settings");
+  await visitor.keyboard.press("Escape");
+  await visitor.getByRole("button", { name: "Jump" }).tap();
+  await expect(visitor.locator("#position")).toHaveAttribute(
+    "data-grounded",
+    "false"
+  );
+  await expect(visitor.locator("#position")).toHaveAttribute(
+    "data-grounded",
+    "true"
+  );
+  await page.keyboard.press("g");
+  await owner.button("Plant carrot in left bed").tap();
+  await owner.button("Water · 8s").tap();
+  await expect(owner.dialog).toContainText("Watered.");
+  await page.keyboard.press("Escape");
+  await visitor.screenshot({ path: info.outputPath("visiting.png") });
+  await page.keyboard.press("m");
+  await owner.route("Home settings").tap();
+  await owner.button("Make private").tap();
+  await expect(owner.dialog).toContainText(
+    "Current visitors will return to Willowbrook."
+  );
+  await page.screenshot({ path: info.outputPath("close-gate.png") });
+  await owner.button("Confirm").tap();
+  await expect(address).toContainText("Private");
+  await expect(visiting).toBeEmpty();
+  await expect(visitor.locator("#notice")).toContainText(
+    "This visit has ended."
+  );
+  await expect(visitor.locator("#travel")).toBeVisible();
+  await visitor.keyboard.press("m");
+  await guest.route("Visit homes").tap();
+  await guest.search(name);
+  await expect(guest.dialog).toContainText("This home is unavailable.");
+  await guest.button("Favorites").tap();
+  await expect(guest.dialog).toContainText("Pin a public home");
+  await owner.button("Make public").tap();
+  await expect(address).toContainText("Public");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("m");
+  await owner.route("Return to Willowbrook").tap();
+  await expect(page.locator("#status")).toHaveText("2 online");
+  await guest.search(name);
+  await guest.button("Visit").tap();
+  await expect(visiting).toContainText(name);
+  await visitor.locator("#tend").tap();
+  await expect(visitor.locator("#status")).toHaveText("2 online");
+  await expect(visiting).toBeEmpty();
+  await visitor.close();
+  expect(errors).toEqual([]);
+});

@@ -1,135 +1,39 @@
 import type {
+  DirectoryQuery,
   FarmIntent,
+  HomeInfo,
+  HomeIntent,
+  HomeReply,
+  HomeSummary,
   Inventory,
   Player,
   Route,
   WorldState,
 } from "@rpg/protocol";
-import {
-  destination,
-  goodsFromFarm,
-  guides,
-  lots,
-  plotAt,
-  season,
-  shops,
-  villagers,
-} from "@rpg/protocol";
+import { goodsFromFarm, HOME_X, season, WALK_X } from "@rpg/protocol";
 import type Phaser from "phaser";
 import { flash } from "./combat";
+import { directory } from "./directory";
 import type { Page } from "./farm-panel";
-import { action, display, farmPanel, part, picture } from "./farm-panel";
-import { fields } from "./fields";
+import { action, display, farmPanel, part } from "./farm-panel";
+import { fields, nearbyLantern } from "./fields";
+import {
+  createPanel,
+  homeView,
+  illustration,
+  mapView,
+  settingsPanel,
+} from "./home-panel";
 
 type Hero = InstanceType<typeof Player>;
-function routeRow(
-  icon: string,
-  title: string,
-  hint: string,
-  choose: () => void
-) {
-  const button = action("", choose);
-  button.className = "route";
-  const info = part("strong", title);
-  info.append(part("small", hint));
-  button.append(picture(icon), info, part("span", "›"));
-  return button;
-}
-const roles = {
-  mira: "Goods & produce",
-  bram: "Gear upgrades",
-  elara: "Potions & produce",
+const headings = {
+  map: "Travel map",
+  create: "Start my homestead",
+  farm: "Tend farm",
+  homes: "Visit homes",
+  settings: "Home settings",
 };
-function illustration(x: number) {
-  const strip = part("div", "");
-  strip.className = "valley";
-  const places = [
-    { name: "Fields", end: 3632, at: 13 },
-    { name: "Willowbrook", end: 3970, at: 38 },
-    { name: "Moonmeadow", end: 4310, at: 64 },
-    { name: "Hollow", end: Number.POSITIVE_INFINITY, at: 86 },
-  ];
-  const here = places.find((place) => x < place.end);
-  if (here) {
-    const pin = part("span", "▼");
-    pin.style.left = `${here.at}%`;
-    pin.setAttribute("aria-label", `Current area · ${here.name}`);
-    strip.append(pin);
-  }
-  return strip;
-}
-function mapView(
-  state: WorldState,
-  bag: Inventory,
-  go: (route: Route) => void
-) {
-  const panel = part("section", "");
-  panel.className = "destinations";
-  const farms = part("section", "");
-  const town = part("section", "");
-  const free =
-    lots.findIndex((_, index) => !state.plots.has(String(index + 1))) + 1;
-  const plot = bag.deed ?? free;
-  const weather = season(state.epoch);
-  farms.append(part("h2", "Western fields"));
-  if (plot) {
-    farms.append(
-      routeRow(
-        "cottage",
-        bag.deed ? "My homestead" : "Available farmland",
-        `Plot ${plot} · ${weather.name} orchard`,
-        () => go(plot)
-      )
-    );
-  } else {
-    farms.append(
-      part("small", "All plots are claimed. Choose a farm to visit.")
-    );
-  }
-  const directory = document.createElement("select");
-  directory.setAttribute("aria-label", "Visit a plot");
-  directory.add(new Option("Visit another plot…", ""));
-  for (let i = 0; i < lots.length; i += 1) {
-    directory.add(
-      new Option(
-        `${i + 1} · ${state.plots.get(String(i + 1))?.title ?? "Available"}`,
-        String(i + 1)
-      )
-    );
-  }
-  directory.onchange = () => {
-    if (directory.value) {
-      go(Number(directory.value));
-    }
-  };
-  farms.append(
-    directory,
-    part("h2", "Eastern trail"),
-    routeRow("sprout", "Moonmeadow", "Trail sign · Survey stones", () =>
-      go("meadow")
-    ),
-    routeRow("spire", "Crystal Hollow", "Dungeon entrance", () => go("hollow"))
-  );
-  town.append(part("h2", "Willowbrook"));
-  for (const id of villagers) {
-    town.append(
-      routeRow(id, shops[id].title, `${guides[id].name} · ${roles[id]}`, () =>
-        go(id)
-      )
-    );
-  }
-  panel.append(farms, town);
-  return panel;
-}
-function plotLabel(state: WorldState, plot: number, bag: Inventory) {
-  if (bag.deed === plot) {
-    return "Tend farm";
-  }
-  if (state.plots.has(String(plot))) {
-    return "Visit farm";
-  }
-  return bag.deed ? `Plot ${plot}` : `Claim plot ${plot}`;
-}
+type Screen = keyof typeof headings;
 function required<T extends HTMLElement>(id: string) {
   const el = document.querySelector<T>(id);
   if (!el) {
@@ -137,29 +41,35 @@ function required<T extends HTMLElement>(id: string) {
   }
   return el;
 }
+function title(state: WorldState, info: HomeInfo) {
+  const name = state.gardens.get("yard")?.title ?? "Homestead";
+  return info.owner ? name : `Visiting ${name}`;
+}
+function canFarm(player: Hero, info: HomeInfo) {
+  return info.owner && player.grounded && Math.abs(player.x - HOME_X) <= 144;
+}
 export function atlas(
   scene: Phaser.Scene,
   ride: (route: Route) => void,
   farm: (intent: FarmIntent) => void,
-  signal: AbortSignal
+  signal: AbortSignal,
+  sendHome: (intent: HomeIntent) => void
 ) {
-  const worldView = fields(scene, (plot) => {
-    // Phaser can also receive pointerup from a touch on the modal above the cottage.
-    if (!(dialog.open || open.hidden) && (!plot || plot === local())) {
-      show(plot);
-    }
-  });
   const dialog = required<HTMLDialogElement>("#atlas");
   const view = required("#atlas-page");
   const status = required("#atlas-status");
   const open = required<HTMLButtonElement>("#travel");
   const tend = required<HTMLButtonElement>("#tend");
+  const location = required("#home-location");
   const buff = required("#meal");
   const pantry = required("#pantry");
+  const worldView = fields(scene, gate, () => interact());
+  const homes = directory(request);
+  let info: HomeInfo | undefined;
   let world: WorldState | undefined;
   let hero: Hero | undefined;
   let bag: Inventory = {};
-  let active = 0;
+  let active: Screen = "map";
   let page: Page = "Garden";
   let lastSecond = -1;
   let pending: FarmIntent | undefined;
@@ -168,25 +78,37 @@ export function atlas(
   let drawnRevision = -1;
   let drawnSeason = "";
   let drawnMeal = "";
-  function revision(state: WorldState) {
-    return active
-      ? (state.plots.get(String(active))?.revision ?? 0)
-      : state.plots.size;
-  }
-  const choose = (route: Route) => {
+  let walk: HomeSummary[] = [];
+  let walkDay = -1;
+  let query: DirectoryQuery | undefined;
+  let lookupAt = 0;
+
+  function choose(route: Route) {
     if (travelling) {
       return;
     }
     travelling = true;
     ride(route);
-  };
-  const send = (intent: FarmIntent) => {
+  }
+  function request(intent: HomeIntent) {
+    if (travelling) {
+      return;
+    }
+    status.textContent = "";
+    if (intent.action === "list") {
+      query = intent;
+      return;
+    }
+    travelling = true;
+    sendHome(intent);
+  }
+  function send(intent: FarmIntent) {
     if (pending) {
       return;
     }
     pending = intent;
     farm(intent);
-  };
+  }
   function clocks() {
     if (!world) {
       return;
@@ -200,60 +122,142 @@ export function atlas(
       node.textContent = `Ready in ${left}s`;
     }
   }
+  function panel(state: WorldState, player: Hero, details: HomeInfo) {
+    switch (active) {
+      case "farm":
+        return farmPanel(state, player, bag, send, page, (tab) => {
+          page = tab;
+          status.textContent = "";
+          render();
+        });
+      case "settings":
+        return settingsPanel(details, request);
+      case "create":
+        return createPanel(request);
+      case "homes":
+        return homes.panel;
+      default:
+        if (state.home) {
+          return homeView(
+            details,
+            canFarm(player, details),
+            () => show("farm"),
+            () => show("settings"),
+            request
+          );
+        }
+        return mapView(
+          state,
+          details,
+          choose,
+          () => show("create"),
+          () => browse(),
+          request
+        );
+    }
+  }
   function render() {
-    if (!(world && hero)) {
+    if (!(world && hero && info)) {
       return;
     }
-    drawnRevision = revision(world);
+    drawnRevision = world.gardens.get("yard")?.revision ?? 0;
     drawnSeason = season(world.epoch).name;
     drawnMeal = hero.meal;
     const bar = part("div", "");
     bar.className = "topline";
-    const title = active
-      ? (world.plots.get(String(active))?.title ?? "Homestead")
-      : "Travel map";
-    bar.append(part("h1", title));
-    if (active) {
-      bar.append(action("Map", () => show(0)));
+    const heading =
+      world.home && (active === "map" || active === "farm")
+        ? title(world, info)
+        : headings[active];
+    bar.append(part("h1", heading));
+    if (active !== "map") {
+      bar.append(action("Map", () => show("map")));
     }
     bar.append(action("Close", () => dialog.close()));
-    const panel = active
-      ? farmPanel(world, hero, bag, active, send, page, (tab) => {
-          page = tab;
-          status.textContent = "";
-          render();
-        })
-      : mapView(world, bag, choose);
-    view.replaceChildren(bar, panel);
-    if (!active) {
-      view.insertBefore(illustration(hero.x), panel);
+    const next = panel(world, hero, info);
+    view.replaceChildren(bar, next);
+    if (active === "map" && !world.home) {
+      view.insertBefore(illustration(hero.x), next);
     }
     clocks();
   }
-  function show(plot: number) {
+  function show(screen: Screen) {
     if (
-      !(world && hero) ||
+      !(world && hero && info) ||
       (!dialog.open && document.querySelector("dialog[open]"))
     ) {
       return;
     }
     page = "Garden";
-    active = plot;
+    active = screen;
     status.textContent = "";
     render();
     if (!dialog.open) {
       dialog.showModal();
     }
+    view
+      .querySelector<HTMLElement>("section button:enabled")
+      ?.focus({ preventScroll: true });
     dialog.scrollTo(0, 0);
   }
-  function local() {
-    if (!hero || hero.y > 480) {
-      return 0;
-    }
-    return plotAt(hero.x);
+  dialog.addEventListener(
+    "keydown",
+    (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        dialog.close();
+      }
+    },
+    { signal }
+  );
+  function browse(home?: HomeSummary) {
+    homes.start(home);
+    show("homes");
   }
-  open.addEventListener("click", () => show(0), { signal });
-  tend.addEventListener("click", () => show(local()), { signal });
+  function gate(home?: HomeSummary) {
+    // A touch on a modal can also deliver pointerup to the canvas below.
+    if (dialog.open || open.hidden || document.querySelector("dialog[open]")) {
+      return;
+    }
+    if (home) {
+      browse(home);
+    } else {
+      show("map");
+    }
+  }
+  function interact() {
+    if (
+      dialog.open ||
+      open.hidden ||
+      !hero ||
+      !info ||
+      !world ||
+      document.querySelector("dialog[open]")
+    ) {
+      return;
+    }
+    if (world.home) {
+      if (canFarm(hero, info)) {
+        show("farm");
+      } else {
+        show("map");
+      }
+      return;
+    }
+    gate(nearbyLantern(hero.x, walk));
+  }
+  open.addEventListener("click", () => show("map"), { signal });
+  tend.addEventListener(
+    "click",
+    () => {
+      if (world?.home && !info?.owner) {
+        request({ action: "return" });
+      } else {
+        interact();
+      }
+    },
+    { signal }
+  );
   window.addEventListener(
     "keydown",
     (event) => {
@@ -261,23 +265,32 @@ export function atlas(
         return;
       }
       if (event.code === "KeyM" && !open.hidden) {
-        show(0);
+        show("map");
       }
-      if (event.code === "KeyG" && !open.hidden && local()) {
-        show(local());
+      if (event.code === "KeyG" && !tend.hidden) {
+        interact();
       }
     },
     { signal }
   );
+
   function reset() {
     dialog.close();
+    view.replaceChildren();
+    view.inert = false;
+    worldView.reset();
     hero = undefined;
     world = undefined;
+    info = undefined;
     bag = {};
     pending = undefined;
+    query = undefined;
+    walk = [];
+    walkDay = -1;
     travelling = false;
     open.hidden = true;
     tend.hidden = true;
+    location.textContent = "";
     buff.hidden = true;
     buff.textContent = "";
     pantry.textContent = "";
@@ -295,7 +308,6 @@ export function atlas(
       return;
     }
     const messages = {
-      claim: "Your land is ready.",
       plant: "Seeds planted. Water this bed to start growth.",
       water: "Watered. Growth continues while you’re away.",
       harvest: "Harvested two crops.",
@@ -306,33 +318,110 @@ export function atlas(
     };
     status.textContent = messages[intent.action];
     render();
-    if (
-      intent.action === "harvest" ||
-      intent.action === "eat" ||
-      intent.action === "claim"
-    ) {
+    if (intent.action === "harvest" || intent.action === "eat") {
       dialog.close();
-      flash(scene, "healing-bloom", destination(intent.plot), hero?.y ?? 0);
+      flash(scene, "healing-bloom", hero?.x ?? HOME_X, hero?.y ?? 0);
     }
     return intent.action;
   }
+  function receive(reply: HomeReply) {
+    switch (reply.action) {
+      case "info":
+        ({ info } = reply);
+        travelling = false;
+        if (dialog.open && active === "settings") {
+          render();
+          status.textContent = "Home settings saved.";
+          ready = scene.time.now + 1010;
+        }
+        break;
+      case "list":
+        if (reply.query.mode === "walk") {
+          walk = reply.homes;
+        } else {
+          homes.show(reply.query, reply.homes);
+        }
+        break;
+      case "favorite":
+        travelling = false;
+        homes.pin(reply.id, reply.pin);
+        walkDay = -1;
+        break;
+      case "hidden":
+        homes.hide(reply.id);
+        walk = walk.filter((home) => home.id !== reply.id);
+        walkDay = -1;
+        break;
+      case "error":
+        travelling = false;
+        if (!dialog.open) {
+          show("map");
+        }
+        status.textContent = reply.message;
+        break;
+      default:
+        break;
+    }
+  }
+  function discover(state: WorldState, player: Hero, time: number) {
+    if (state.home || time < lookupAt || travelling) {
+      return;
+    }
+    if (query) {
+      if (dialog.open && active === "homes") {
+        sendHome(query);
+        lookupAt = time + 560;
+      }
+      query = undefined;
+      return;
+    }
+    const day = Math.floor(state.epoch / 86_400);
+    if (player.x > WALK_X + 275 || player.x < WALK_X - 1100 || player.y > 480) {
+      walkDay = -1;
+    } else if (day !== walkDay) {
+      walkDay = day;
+      sendHome({ action: "list", mode: "walk" });
+      lookupAt = time + 560;
+    }
+  }
+  function nearby(state: WorldState, player: Hero, details: HomeInfo) {
+    if (!player.grounded) {
+      return "";
+    }
+    if (state.home) {
+      if (!details.owner) {
+        return "Return to Willowbrook";
+      }
+      return canFarm(player, details) ? "Tend farm" : "";
+    }
+    if (Math.abs(player.x - WALK_X) <= 40) {
+      return "Lantern Walk";
+    }
+    const home = nearbyLantern(player.x, walk);
+    return home ? `Visit ${home.name}` : "";
+  }
   function actions(state: WorldState, player: Hero) {
-    const hide = player.y > 480 || !player.hp;
+    const hide = player.y > 480 || !player.hp || !info;
     if (open.hidden !== hide) {
       open.hidden = hide;
     }
-    const plot = local();
-    const hidden = hide || !plot || !player.grounded;
-    if (tend.hidden !== hidden) {
-      tend.hidden = hidden;
+    const label = hide || !info ? "" : nearby(state, player, info);
+    if (tend.hidden !== !label) {
+      tend.hidden = !label;
     }
-    if (!hidden) {
-      const label = plotLabel(state, plot, bag);
-      if (tend.textContent !== label) {
-        tend.textContent = label;
+    if (tend.textContent !== label) {
+      tend.textContent = label;
+    }
+    if (state.home && info) {
+      const name = title(state, info);
+      const text =
+        info.owner && info.visibility
+          ? `${name} · ${display(info.visibility)}`
+          : name;
+      if (location.textContent !== text) {
+        location.textContent = text;
       }
     }
-    return plot;
   }
   function timers(state: WorldState, player: Hero) {
     if (lastSecond === state.epoch && buff.hidden === !player.meal) {
@@ -352,13 +441,14 @@ export function atlas(
   return {
     reset,
     farmed,
+    home: receive,
     items(next: Inventory) {
       bag = next;
-      if (dialog.open) {
+      if (dialog.open && active === "farm") {
         render();
       }
       pantry.textContent = goodsFromFarm
-        .filter((key) => next[key] && key !== "deed")
+        .filter((key) => next[key])
         .map((key) => `${display(key)} ×${next[key]}`)
         .join(" · ");
     },
@@ -374,20 +464,22 @@ export function atlas(
     draw(state: WorldState, player: Hero, time: number) {
       world = state;
       hero = player;
-      worldView(state);
-      const plot = actions(state, player);
+      discover(state, player, time);
+      worldView.draw(state, walk);
+      actions(state, player);
       timers(state, player);
       if (!dialog.open) {
         return;
       }
-      if (active && active !== plot) {
+      if (active === "farm" && info && !canFarm(player, info)) {
         dialog.close();
         return;
       }
       if (
-        drawnRevision !== revision(state) ||
-        drawnSeason !== season(state.epoch).name ||
-        drawnMeal !== player.meal
+        active === "farm" &&
+        (drawnRevision !== state.gardens.get("yard")?.revision ||
+          drawnSeason !== season(state.epoch).name ||
+          drawnMeal !== player.meal)
       ) {
         render();
       }

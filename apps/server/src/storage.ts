@@ -11,10 +11,10 @@ import {
   SLIME_XP,
   starter,
 } from "@rpg/protocol";
-import type { ISql, Sql, TransactionSql } from "postgres";
+import type { Sql, TransactionSql } from "postgres";
 import { z } from "zod";
-import { defaults } from "./character.ts";
 import { harvestStorage, initializeHarvest } from "./harvest-storage.ts";
+import { homeStorage } from "./home-storage.ts";
 import { generate, worldSeed } from "./terrain.ts";
 import { workshopStorage } from "./workshop.ts";
 
@@ -34,8 +34,7 @@ const map = z.object({
 });
 const record = z.object({
   id: z.uuid(),
-  serial: z.int().positive(),
-  look: appearance.nullable(),
+  look: appearance,
   profile: profile.nullable(),
   journal: journal.nullable(),
   x: z.number().nullable(),
@@ -47,34 +46,44 @@ export interface Point {
   y: number;
 }
 
-export async function initialize(sql: ISql, schema = "moonfall") {
+export async function initialize(sql: TransactionSql, schema = "moonfall") {
   const worlds = sql(`${schema}.worlds`);
   const guests = sql(`${schema}.guests`);
   await sql`select pg_advisory_xact_lock(740835001)`;
   await sql`create schema if not exists ${sql(schema)}`;
-  // Migration 1. Never regenerate an existing world from a changed environment.
+  // Never regenerate an existing world from a changed environment.
   await sql`create table if not exists ${worlds} (
  id text primary key, seed text not null, version integer not null,
  tiles text not null, props text not null, lights smallint not null default 3 check(lights between 0 and 3),
  revision integer not null default 0, updated_at timestamptz not null default now())`;
   await sql`create table if not exists ${guests} (
- id uuid primary key default gen_random_uuid(), serial integer generated always as identity unique,
+ id uuid primary key default gen_random_uuid(),
  session_hash text unique not null, expires_at timestamptz not null,
  writer uuid, world_id text not null references ${worlds}(id),
- look jsonb, name_key text unique, x double precision, y double precision,
+ profile jsonb, journal jsonb, password_hash text,
+ look jsonb not null, name_key text unique not null, x double precision, y double precision,
  updated_at timestamptz not null default now())`;
-  await sql`alter table ${guests} add column if not exists profile jsonb`;
-  await sql`alter table ${guests} add column if not exists journal jsonb`;
-  await sql`alter table ${guests} add column if not exists password_hash text`;
   await initializeHarvest(sql, schema);
   await sql`create table if not exists ${sql(`${schema}.rewards`)} (
     token uuid primary key, guest_id uuid not null references ${guests}(id), xp integer not null check(xp>0))`;
   await sql`create index if not exists rewards_guest on ${sql(`${schema}.rewards`)}(guest_id)`;
   await sql`create table if not exists ${sql(`${schema}.buildings`)} (
     node integer primary key, owner uuid not null references ${guests}(id), item text not null)`;
-  await sql`create table if not exists ${sql(`${schema}.homesteads`)} (
-    plot smallint primary key,owner uuid unique not null references ${guests}(id),
-    revision integer not null default 1, garden jsonb not null)`;
+  const homes = sql(`${schema}.homes`);
+  await sql`create table if not exists ${homes}(
+    id uuid primary key default gen_random_uuid(),
+    owner uuid unique not null references ${guests}(id),
+    world_id text not null references ${sql(`${schema}.worlds`)}(id),
+    visibility text not null default 'public' check(visibility in ('public','private')),
+    motif text not null default 'pumpkin' check(motif in ('pumpkin','cherry','spire')),
+    access_revision integer not null default 1 check(access_revision>0),
+    revision integer not null default 1 check(revision>0),
+    layout integer not null default 1 check(layout=1), garden jsonb not null)`;
+  await sql`create index if not exists homes_public on ${homes}(world_id,id)
+    include(owner,motif) where visibility='public'`;
+  await sql`create table if not exists ${sql(`${schema}.favorites`)}(
+    guest_id uuid references ${guests}(id), home_id uuid references ${homes}(id), primary key(guest_id,home_id))`;
+  await sql`create index if not exists favorites_home on ${sql(`${schema}.favorites`)}(home_id)`;
   const existing = await sql`select 1 from ${worlds} where id='maanweide'`;
   if (existing.length) {
     return;
@@ -91,9 +100,10 @@ export async function storage(sql: Sql | TransactionSql, schema = "moonfall") {
     await sql`select version,tiles,props,lights,revision from ${worlds} where id='maanweide'`;
   const level = map.parse(world);
   const rewards = sql(`${schema}.rewards`);
-  const gathering = await harvestStorage(sql, schema);
+  const gathering = harvestStorage(sql, schema);
   return {
     level,
+    homes: homeStorage(sql, schema),
     workshop: await workshopStorage(sql, schema),
     gathering,
     activeHarvests: await gathering.activeHarvests(Date.now()),
@@ -152,7 +162,7 @@ export async function storage(sql: Sql | TransactionSql, schema = "moonfall") {
     },
     async session(hash: string) {
       const [row] =
-        await sql`select id,look,password_hash is not null as registered from ${guests} where session_hash=${hash} and expires_at>clock_timestamp() and look is not null`;
+        await sql`select id,look,password_hash is not null as registered from ${guests} where session_hash=${hash} and expires_at>clock_timestamp()`;
       return row
         ? z
             .object({ id: z.uuid(), look: appearance, registered: z.boolean() })
@@ -182,9 +192,9 @@ export async function storage(sql: Sql | TransactionSql, schema = "moonfall") {
       await sql`update ${guests} set writer=null,expires_at=now() where session_hash=${hash} and password_hash is not null`;
     },
     async claim(id: string) {
-      const writer = randomUUID();
+      const writer: string = randomUUID();
       const [row] = await sql`update ${guests} set writer=${writer}
- where id=${id} and expires_at>clock_timestamp() returning id,serial,look,x,y,profile,journal`;
+ where id=${id} and expires_at>clock_timestamp() returning id,look,x,y,profile,journal`;
       const data = record.parse(row);
       const [earned] =
         await sql`select coalesce(sum(xp),0)::int as xp from ${rewards} where guest_id=${id}`;
@@ -195,7 +205,7 @@ export async function storage(sql: Sql | TransactionSql, schema = "moonfall") {
         inventory: await gathering.inventory(id),
         journal: data.journal ?? blankJournal(),
         profile: data.profile ?? starter,
-        look: data.look ?? defaults(data.serial - 1),
+        look: data.look,
         position:
           data.x === null || data.y === null
             ? undefined

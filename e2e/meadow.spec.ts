@@ -10,7 +10,6 @@ const destinations = {
   bram: ["Ember Forge", 3912],
   elara: ["Dew Apothecary", 3720],
   hollow: ["Crystal Hollow", 4376],
-  farm: ["Available farmland", 3432],
 } as const;
 async function travel(page: Page, location: keyof typeof destinations) {
   const [name, x] = destinations[location];
@@ -640,7 +639,7 @@ test("village shops trade, remember a gift and return to the same door", async (
   await expect(potion).toBeHidden();
 });
 
-test("farm a plot, furnish it, cook soup and sell the remaining carrot", async ({
+test("start a homestead, furnish it, cook soup and sell the remaining carrot", async ({
   page,
 }, info) => {
   test.setTimeout(45_000);
@@ -661,14 +660,15 @@ test("farm a plot, furnish it, cook soup and sell the remaining carrot", async (
   await map.tap();
   await expect(dialog).toContainText("Willowbrook");
   await page.screenshot({ path: info.outputPath("map.png") });
-  await dialog
-    .locator(".route")
-    .filter({ hasText: "Available farmland" })
-    .tap();
+  await dialog.getByText("Start my homestead").tap();
+  await expect(
+    dialog.getByRole("button", { name: "Public", exact: true })
+  ).toHaveAttribute("aria-pressed", "true");
+  await tap("Private");
+  await tap("Create and travel");
   const tend = page.locator("#tend");
-  await expect(tend).toHaveText("Claim plot 1");
-  await tend.tap();
-  await tap("Claim free plot");
+  await expect(tend).toHaveText("Tend farm");
+  await expect(page.locator("#home-location")).toContainText("Private");
   await expect(dialog).toBeHidden();
   await page.keyboard.press("g");
   await tap("Plant carrot in left bed");
@@ -679,7 +679,7 @@ test("farm a plot, furnish it, cook soup and sell the remaining carrot", async (
   await expect(dialog).toContainText("Fruit picked.");
   await expect(dialog.getByRole("button", { name: pickFruit })).toHaveCount(0);
   await page.screenshot({ path: info.outputPath("garden.png") });
-  await tap("Furniture");
+  await tap("Workshop");
   await dialog
     .locator(".farm-line")
     .filter({ hasText: "Planter" })
@@ -704,6 +704,10 @@ test("farm a plot, furnish it, cook soup and sell the remaining carrot", async (
   await expect(soup).toContainText("×1");
   await page.screenshot({ path: info.outputPath("kitchen.png") });
   await soup.getByText("Eat").tap();
+  await expect(page.locator("#meal")).toContainText("+2 ATK");
+  await map.tap();
+  await dialog.getByText("Return to Willowbrook").tap();
+  await expect(page.locator("#home-location")).toBeEmpty();
   await expect(page.locator("#meal")).toContainText("+2 ATK");
   await travel(page, "mira");
   await page.screenshot({ path: info.outputPath("town.png") });

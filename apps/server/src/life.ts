@@ -3,7 +3,7 @@ import {
   COLUMNS,
   DAY_MS,
   Habitat,
-  plotAt,
+  HOME_WIDTH,
   TILE,
   WORLD_WIDTH,
 } from "@rpg/protocol";
@@ -66,11 +66,12 @@ export function followFox(
   player: InstanceType<typeof Player>,
   terrain: Terrain,
   dt: number,
-  previousX: number
+  previousX: number,
+  width: number = WORLD_WIDTH
 ) {
   const side = player.left ? 1 : -1;
   // The garden beds sit just outside the path on either side of the owner.
-  const gap = player.y <= 480 && plotAt(player.x) ? 13 : 22;
+  const gap = width === HOME_WIDTH ? 13 : 22;
   let target = player.x + side * gap;
   if (
     !open(terrain, target, player.y) ||
@@ -84,7 +85,7 @@ export function followFox(
   ) {
     target = player.x;
   }
-  target = Math.max(9, Math.min(WORLD_WIDTH - 9, target));
+  target = Math.max(9, Math.min(width - 9, target));
   const step = Math.min(100, dt) * 0.105;
   const x = player.foxX + Math.max(-step, Math.min(step, target - player.foxX));
   const y =

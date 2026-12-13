@@ -57,7 +57,7 @@ export function controls(jump: () => void, signal: AbortSignal) {
         return;
       }
       const axis = keys.get(event.code);
-      if (axis) {
+      if (axis && !event.repeat) {
         held.set(event.code, axis);
       }
     },
@@ -94,9 +94,23 @@ export function controls(jump: () => void, signal: AbortSignal) {
   );
   bind("#left", -1);
   bind("#right", 1);
-  return (): Direction => {
+  function clear() {
+    for (const id of held.keys()) {
+      if (typeof id !== "number") {
+        continue;
+      }
+      for (const pad of document.querySelectorAll(".pad button")) {
+        if (pad.hasPointerCapture(id)) {
+          pad.releasePointerCapture(id);
+        }
+      }
+    }
+    held.clear();
+  }
+  signal.addEventListener("abort", clear, { once: true });
+  function read(): Direction {
     if (dialogs.some((dialog) => dialog.open)) {
-      held.clear();
+      clear();
       return 0;
     }
     let last: Direction = 0;
@@ -104,5 +118,6 @@ export function controls(jump: () => void, signal: AbortSignal) {
       last = axis;
     }
     return last;
-  };
+  }
+  return { read, clear };
 }

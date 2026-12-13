@@ -301,36 +301,29 @@ test("two clients see only server-authoritative movement and departure", {
   for (const client of [first, second]) {
     client.onMessage<string>(ROUTED, (error) => assert.equal(error, ""));
     client.onMessage<string>(FARMED, (reply) => results.push(reply));
-    client.send(ROUTE, 1);
   }
-  await until(
-    () =>
-      position() === destination(1) &&
-      first.state.players.get(second.sessionId)?.x === destination(1)
-  );
   first.send(FARM, { action: "claim", plot: 1 });
-  second.send(FARM, { action: "claim", plot: 1 });
+  second.send(FARM, { action: "plant", bed: "left", crop: "pumpkin" });
+  await until(() => results.length === 2);
+  assert.ok(
+    results.every((message) => message === "Travel to your homestead first.")
+  );
+  for (const client of [first, second]) {
+    assert.equal(client.state.home, false);
+    assert.equal(client.state.gardens.size, 0);
+    assert.equal("plots" in client.state, false);
+    client.send(ROUTE, "walk");
+  }
+  assert.equal(
+    bags.some((bag) => "deed" in bag),
+    false
+  );
   await until(
     () =>
-      results.length === 2 &&
-      first.state.plots.size === 1 &&
-      second.state.plots.size === 1
+      position() === destination("walk") &&
+      first.state.players.get(second.sessionId)?.x === destination("walk")
   );
-  assert.equal(results.filter((reply) => !reply).length, 1);
-  assert.equal(bags.filter((bag) => bag.deed === 1).length, 1);
-  const owner = bags[0]?.deed ? first : second;
-  const visitor = owner === first ? second : first;
-  await delay(260);
-  owner.send(FARM, { action: "plant", plot: 1, bed: "left", crop: "pumpkin" });
-  visitor.send(FARM, { action: "pick", plot: 1 });
-  visitor.send(FARM, { action: "harvest", plot: 1, bed: "left", now: 99_999 });
-  await until(
-    () =>
-      results.length === 5 && visitor.state.plots.get("1")?.left === "pumpkin"
-  );
-  assert.equal(results.filter((reply) => !reply).length, 2);
-  assert.equal("owner" in (visitor.state.plots.get("1") ?? {}), false);
-  await delay(160);
+  await delay(400);
   first.send(ROUTE, "mira");
   second.send(ROUTE, "hollow");
   await until(
