@@ -1,5 +1,5 @@
 import type { FarmIntent, Inventory, Work } from "@rpg/protocol";
-import { BUILDINGS,fruit, growSeconds, season, TILE } from "@rpg/protocol";
+import { BUILDINGS, fruit, growSeconds, season, TILE } from "@rpg/protocol";
 import { z } from "zod";
 import { workshopChange } from "./workshop.ts";
 
@@ -14,11 +14,24 @@ export const garden = z.strictObject({
   pickAt: timestamp,
   bench: z.boolean(),
   planter: z.boolean(),
- buildings: z.record(z.string().regex(/^(?:[0-9]|[1-5][0-9]|6[0-3])$/u),z.enum(BUILDINGS)).default({}),
+  buildings: z.record(
+    z.string().regex(/^(?:[0-9]|[1-5][0-9]|6[0-3])$/u),
+    z.enum(BUILDINGS)
+  ),
 });
-export type GardenData=z.infer<typeof garden>;
-export function newGarden(name:string):GardenData {
- return {title:name+"’s farm",left:"",right:"",leftAt:0,rightAt:0,pickAt:0,bench:false,planter:false,buildings:{}};
+export type GardenData = z.infer<typeof garden>;
+export function newGarden(name: string): GardenData {
+  return {
+    title: `${name}’s farm`,
+    left: "",
+    right: "",
+    leftAt: 0,
+    rightAt: 0,
+    pickAt: 0,
+    bench: false,
+    planter: false,
+    buildings: {},
+  };
 }
 function use(bag: Inventory, item: keyof Inventory) {
   const count = bag[item] ?? 0;
@@ -33,7 +46,12 @@ function use(bag: Inventory, item: keyof Inventory) {
   return true;
 }
 type BedAction = Extract<FarmIntent, { bed: string }>;
-function tend(next: GardenData, bag: Inventory, intent: BedAction, now: number) {
+function tend(
+  next: GardenData,
+  bag: Inventory,
+  intent: BedAction,
+  now: number
+) {
   const { bed } = intent;
   const planted = next[bed];
   const key = bed === "left" ? "leftAt" : "rightAt";
@@ -97,9 +115,13 @@ function cook(bag: Inventory, item: "soup" | "tart") {
   bag[item] = (bag[item] ?? 0) + 1;
   return "";
 }
-function change(next: GardenData, bag: Inventory, intent: FarmIntent, now: number) {
+function change(
+  next: GardenData,
+  bag: Inventory,
+  intent: FarmIntent,
+  now: number
+) {
   switch (intent.action) {
-
     case "pick": {
       if (now < next.pickAt) {
         return "Fruit is still growing.";
@@ -120,20 +142,45 @@ function change(next: GardenData, bag: Inventory, intent: FarmIntent, now: numbe
   }
 }
 
-export function cultivate(current:GardenData, inventory:Inventory,intent:FarmIntent, now:number) {
- const next={...current};
- const bag={...inventory};
- const error=change(next,bag,intent,now);
- return error || {garden:next,bag};
+export function cultivate(
+  current: GardenData,
+  inventory: Inventory,
+  intent: FarmIntent,
+  now: number
+) {
+  const next = { ...current };
+  const bag = { ...inventory };
+  const error = change(next, bag, intent, now);
+  return error || { garden: next, bag };
 }
-export function furnish(current:GardenData, inventory:Inventory, intent:Extract<Work,{action:"place"|"pack"|"craft"}>,x:number,owner:string){
- const column=Math.floor(x/TILE);
- if(intent.action==="place" && column>=24 && column<=41) return "Keep the cottage, garden and gate clear.";
- const item=current.buildings[column];
- const result=workshopChange(intent,inventory,column,owner,item?{node:column,owner,item}:undefined);
- if(typeof result==="string")return result;
- const buildings={...current.buildings};
- if(result.placed) buildings[column]=result.placed.item;
- if(result.removed!==undefined) delete buildings[column];
- return {garden:{...current,buildings},bag:result.bag};
+export function furnish(
+  current: GardenData,
+  inventory: Inventory,
+  intent: Extract<Work, { action: "place" | "pack" | "craft" }>,
+  x: number,
+  owner: string
+) {
+  const column = Math.floor(x / TILE);
+  if (intent.action === "place" && column >= 24 && column <= 41) {
+    return "Keep the cottage, garden and gate clear.";
+  }
+  const item = current.buildings[column];
+  const result = workshopChange(
+    intent,
+    inventory,
+    column,
+    owner,
+    item ? { node: column, owner, item } : undefined
+  );
+  if (typeof result === "string") {
+    return result;
+  }
+  const buildings = { ...current.buildings };
+  if (result.placed) {
+    buildings[column] = result.placed.item;
+  }
+  if (result.removed !== undefined) {
+    delete buildings[column];
+  }
+  return { garden: { ...current, buildings }, bag: result.bag };
 }

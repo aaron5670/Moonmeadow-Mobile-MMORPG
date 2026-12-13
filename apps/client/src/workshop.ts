@@ -38,6 +38,8 @@ export function workshopHud(
   }
   let pending: Work | undefined;
   let editable = true;
+  let inYard = false;
+  let readyAt = 0;
   const submit = (work: Work) => {
     if (pending) {
       return;
@@ -121,6 +123,10 @@ export function workshopHud(
     page,
     access(home: boolean, owner: boolean) {
       editable = !home || owner;
+      inYard = home && owner;
+      readyAt = 0;
+      panel.inert = false;
+      pack.disabled = false;
       make.toggleAttribute("hidden", !editable);
       gear?.toggleAttribute("hidden", home);
       pack.hidden = true;
@@ -134,6 +140,11 @@ export function workshopHud(
       }
     },
     location(value: string | undefined) {
+      if (readyAt && performance.now() >= readyAt) {
+        readyAt = 0;
+        panel.inert = false;
+        pack.disabled = false;
+      }
       const item = BUILDINGS.find((key) => key === value);
       pack.hidden = !(editable && item);
       if (item) {
@@ -145,6 +156,12 @@ export function workshopHud(
       pending = undefined;
       message.textContent = error;
       if (!error && work) {
+        // The home server shares one cooldown across craft, place and pack.
+        if (inYard) {
+          readyAt = performance.now() + 260;
+          panel.inert = true;
+          pack.disabled = true;
+        }
         if (work.action === "craft") {
           message.textContent = `${names[work.item]} crafted.`;
         } else if (work.action === "equip" || work.action === "upgrade") {

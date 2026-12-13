@@ -115,8 +115,11 @@ function cavern(
     pixel(ctx, "#3d3046", x + 4, y + 2, 1, 2);
   }
 }
-// Keep original resources harvestable without hiding the beds or shop doors.
+// Keep the orchard edges wooded and the lanterns and shop doors readable.
 function foliageScale(col: number) {
+  if (col < 154) {
+    return 1;
+  }
   if (col < 248 || (col >= 271 && col <= 275)) {
     return 0.18;
   }

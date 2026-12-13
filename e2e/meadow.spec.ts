@@ -686,6 +686,17 @@ test("start a homestead, furnish it, cook soup and sell the remaining carrot", a
     .getByRole("button")
     .tap();
   await expect(dialog).toContainText("Pack up");
+  await tap("Map");
+  await dialog.getByText("Return to Willowbrook").tap();
+  await expect(tend).toHaveText("Lantern Walk");
+  await map.tap();
+  await expect(dialog).toContainText("orchard · Private");
+  await dialog.getByText("My homestead").tap();
+  await expect(tend).toHaveText("Tend farm");
+  await tend.tap();
+  await expect(dialog).toContainText("Pumpkin");
+  await tap("Workshop");
+  await expect(dialog).toContainText("Pack up");
   await tap("Garden");
   await expect(dialog.getByText("Harvest ×2").first()).toBeVisible({
     timeout: 12_000,

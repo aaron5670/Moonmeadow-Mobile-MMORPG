@@ -9,8 +9,8 @@ import type { INGREDIENTS } from "./progression.ts";
 import { GEAR, trainIntent } from "./progression.ts";
 
 export * from "./farm.ts";
-export * from "./homes.ts";
 export * from "./hollow.ts";
+export * from "./homes.ts";
 export * from "./market.ts";
 export * from "./progression.ts";
 export * from "./quests.ts";

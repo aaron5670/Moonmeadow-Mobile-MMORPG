@@ -4,7 +4,7 @@
 
 Moonmeadow is the first playable multiplayer region in this mobile pixel RPG. The game runs in English on all devices. To play together, open two different browser profiles. With PostgreSQL, a second tab in the same profile takes over the existing guest session.
 
-The local preview is temporary. A fresh join starts with a new inventory and position, and restarting the server clears all accounts. The save and account instructions below assume [PostgreSQL is connected](../README.md#save-progress-with-postgresql).
+The local preview is temporary. Restarting the server clears preview accounts, homes and progress. The save and account instructions below assume [PostgreSQL is connected](../README.md#save-progress-with-postgresql).
 
 ## Start an adventure
 
@@ -14,7 +14,7 @@ With PostgreSQL, choose **Continue** on the same browser to resume. Guests need 
 
 ## Playing on a phone
 
-Use the top-right icons for the map, journal, backpack and **Game menu**. Actions such as talking to a villager or tending a plot appear near the movement controls when you get close. The menu shows your position and how many players are in the room. When space is tight, check XP in **Backpack → Gear**. Healing controls appear when you take damage.
+Use the top-right icons for the map, journal, backpack and **Game menu**. Actions such as talking to a villager or tending your garden appear near the movement controls when you get close. The menu shows your position and how many players are in the room. When space is tight, check XP in **Backpack → Gear**. Healing controls appear when you take damage.
 
 - **iPhone** — In the browser where you play, tap **Share → Add to Home Screen**. Enable **Open as Web App** if offered and tap **Add**. Launch Moonmeadow from its icon. If the share option is missing, Safari supports this flow. Switching browsers can start a different guest.
 - **Android** — Choose **Game menu → Install Moonmeadow** when available, or use **Install app** or **Add to Home Screen** in the browser menu.
@@ -48,17 +48,23 @@ Walk up to a lantern and tap **Turn off** or **Turn on**. Other players see the 
 
 ## Finding your way
 
-From west to east the trail runs through the **Western fields**, **Willowbrook**, **Moonmeadow** and the **Crystal Hollow** entrance. The meadow sign marks spawn. Tap it or the map icon, or press **M** while standing on the surface. The map shows your current area and takes you to the farm, any shop door, the meadow or the dungeon entrance. Leave buildings and the dungeon before travelling.
+From west to east the trail runs through the **Lantern Walk**, **Willowbrook**, **Moonmeadow** and the **Crystal Hollow** entrance. The meadow sign marks spawn. Tap it or the map icon, or press **M** while standing on the surface. The map shows your current area and takes you to the farm, any shop door, the meadow or the dungeon entrance. Leave buildings and the dungeon before travelling.
 
 ## Farming and homesteads
 
-1. Choose **Available farmland** or pick a plot from the directory. Tap **Claim plot** or press **G**, then **Claim free plot**. Use **Tend farm** to work on your land. The world has 13 shared plots. You can own one per guest. Visitors can see the farm and furniture. Only the owner can make changes.
-2. In **Garden**, plant free seeds and water each bed once. Carrots take 8 seconds and pumpkins 18 seconds, even while offline. Each harvest yields two. The tree grows a fruit every minute. Each 40-minute game day brings a new season, with spring cherries, summer peaches, autumn apples and winter pears.
-3. In **Furniture**, spend one wood on a bench or one fiber on a planter. Pack up and place either again for free.
-4. In **Kitchen**, cook a carrot into soup for +2 ATK or a pumpkin and any fruit into a tart for +4 DEF. Eat at your farm. Each meal lasts two minutes in the current session. Only one can be active at a time.
-5. Use **Map** to visit Mira or Elara. Enter the shop and sell carrots for 2 gold, pumpkins for 5 or orchard fruit for 4 each.
+Open **Map** with **M** or use **G** at the Lantern Walk gate west of Willowbrook. Choose **Start my homestead**. **Public** lets people visit even when you're away. Choose **Private** before **Create and travel** to keep your home to yourself from the start. Every player can have one home. Use **My homestead** to return with Lumi.
 
-The map lists your farm under **My homestead**. Deeds stay with the guest that claims them. Expired guests’ plots are currently reserved and cannot be reclaimed.
+1. Stand near your cottage and choose **Tend farm** or press **G**. Only you can change your garden and decorations.
+2. In **Garden**, plant free seeds and water each bed once. Carrots take 8 seconds and pumpkins 18 seconds, even while offline. Each harvest yields two. The tree grows a fruit every minute. Each 40-minute game day brings a new season, with spring cherries, summer peaches, autumn apples and winter pears.
+3. In **Workshop**, spend one wood on a bench or one fiber on a planter. Pack up and place either again for free. Use **Backpack → Crafting** to place items such as a banner beyond the cottage and garden.
+4. In **Kitchen**, cook a carrot into soup for +2 ATK or a pumpkin and any fruit into a tart for +4 DEF. Eat at your farm. Each meal lasts two minutes in the current session. Only one can be active at a time.
+5. Open **Map → Return to Willowbrook**. Use **Map** again to visit Mira or Elara. Enter the shop and sell carrots for 2 gold, pumpkins for 5 or orchard fruit for 4 each.
+
+### Visiting a neighbor
+
+Choose **Visit homes** to browse, search for an exact player name, try **Random** or open **Favorites**. Pin up to six public homes to see them first on Lantern Walk. Tap a lantern on the trail to visit its owner. The lights mark homes you can visit, even when nobody is there. Up to seven visitors can share a home with its owner.
+
+As a visitor you can explore, jump and see changes as the owner makes them. Choose **Return to Willowbrook** to leave. At your own cottage, open **Map → Home settings** to choose a pumpkin, cherry or spire lantern. Choose **Make private → Confirm** to send visitors back to town and remove the home from listings and favorites. **Make public** opens it again.
 
 ## Village shops
 

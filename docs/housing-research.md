@@ -1,14 +1,14 @@
 # Personal home maps in Moonfall
 
-Research note · 13 December 2026 · Planning only
+Research note · 13 December 2026 · Pre-implementation research · [Implemented design](housing-plan.md)
 
 **Design brief.** Each player gets a separate home map. Anyone playing can visit by default. The owner can switch it to private. A personal home sits within a [Home World](game-design.md#q19), alongside the [protected settlements](game-design.md#q7).
 
-## What exists today
+## Starting point before Personal Homesteads
 
-The [farm protocol](../packages/protocol/src/farm.ts) maps 13 plot numbers to fixed meadow coordinates. [PostgreSQL](../apps/server/src/storage.ts) enforces one owner per plot and one plot per owner. The [workshop](../apps/server/src/workshop.ts) loads every plot at startup and the [farm registry](../apps/server/src/farm.ts) copies gardens into the shared [world state](../packages/protocol/src/index.ts). Enlarging that list would keep every garden in memory and visible to meadow clients.
+The former meadow had 13 fixed addresses. The workshop loaded all gardens at startup and the synchronized world included them all. Extending that list would have increased memory and replication costs for everyone.
 
-The [client](../apps/client/src/main.ts) uses `joinOrCreate` for the meadow. On arrival, the [server](../apps/server/src/saves.ts) retires the player's previous session before claiming a new database writer. The [meadow](../apps/server/src/meadow.ts) holds a dropped player's seat for 12 seconds and checks that writer again on reconnect. Handoffs are serialized within one process.
+The existing meadow entry path claimed a new writer and retired any prior session. Home travel needed to transfer that authority, preserve temporary effects and distinguish a successful departure from a session replacement.
 
 ## What Colyseus guarantees
 

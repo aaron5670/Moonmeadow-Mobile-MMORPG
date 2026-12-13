@@ -70,7 +70,7 @@ export function checkpoint(
       });
     await pending;
   }
-  return { latest, flush, saved:()=>!dirty() };
+  return { latest, flush, saved: () => !dirty() };
 }
 
 // Serialize handoff and departure for the same guest across rooms in this process.
@@ -100,10 +100,16 @@ export function ownership() {
         active.set(id, await enter());
       });
     },
-    move(id:string, source:()=>Promise<void>, handoff:()=>Promise<()=>Promise<void>>) {
-      return serial(id,async()=>{
-        if (active.get(id)!==source) throw new Error("Session replaced");
-        active.set(id,await handoff());
+    move(
+      id: string,
+      source: () => Promise<void>,
+      handoff: () => Promise<() => Promise<void>>
+    ) {
+      return serial(id, async () => {
+        if (active.get(id) !== source) {
+          throw new Error("Session replaced");
+        }
+        active.set(id, await handoff());
       });
     },
     leave(id: string, retire: () => Promise<void>) {

@@ -1,4 +1,3 @@
-
 import { gathering } from "./gathering.ts";
 import { guests } from "./guest.ts";
 

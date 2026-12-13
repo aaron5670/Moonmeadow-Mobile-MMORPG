@@ -24,7 +24,7 @@ export function adventures(
   send: (update: JournalUpdate) => void
 ) {
   let book = initial;
-  let pending: Promise<void> | undefined;
+  let pending: Promise<boolean> | undefined;
   let retry = 0;
   let nextAction = 0;
   function badge() {
@@ -40,12 +40,13 @@ export function adventures(
         if (!ok) {
           retry = now + 2000;
           send({ book, error: "Could not save your journal. Try again." });
-          return;
+          return false;
         }
         book = next;
         hero.xp += xp;
         badge();
         send(earned ? { book, earned } : { book });
+        return true;
       });
   }
   function survey(now: number) {
@@ -89,5 +90,11 @@ export function adventures(
       send({ book, error: "Check your journal for the next step." });
     }
   }
-  return { survey, act, current:()=>book, sync: () => send({ book }), flush: () => pending };
+  return {
+    survey,
+    act,
+    current: () => book,
+    sync: () => send({ book }),
+    flush: () => pending,
+  };
 }

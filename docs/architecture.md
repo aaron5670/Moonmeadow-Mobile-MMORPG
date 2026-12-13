@@ -13,13 +13,13 @@
 
 Beide apps importeren @rpg/protocol. Turbo bouwt dat pakket vóór zijn afnemers. Start na een schemawijziging server en browsers opnieuw als een oude sessie nog actief is. Wijzig bij een incompatibele wijziging de roomversie en plan hoe oudere clients kunnen uitloggen of herladen.
 
-1. Het titelscherm vraagt de huidige sessie op via POST /guest. De server verwerkt session, guest, register, login, upgrade en logout via het gedeelde schema access. Phaser start pas bij spelen. De server controleert de sessie bij toegang tot meadow_v17.
+1. Het titelscherm vraagt de huidige sessie op via POST /guest. De server verwerkt session, guest, register, login, upgrade en logout via het gedeelde schema access. Phaser start pas bij spelen. De server controleert de sessie bij toegang tot meadow_v18.
 2. De client verstuurt move met -1, 0 of 1 bij verandering en herhaalt een actieve richting om de 100 ms.
 3. De server accepteert maximaal 30 berichten per seconde per client en WebSocket-berichten van maximaal 4096 bytes. Alleen geldige richtingen veranderen de invoer. Invoer verloopt na 400 ms.
 4. De simulatie draait op 30 Hz met deelstappen van maximaal 10 ms. De snelheid is 72 wereldpixels per seconde, met maximaal 100 ms beweging per stap. De server verwerkt jump alleen bij true en grondcontact. Hij berekent zwaartekracht, x, y, grondcontact en botsingen met het tegelraster en synchroniseert de spelers via MapSchema.
 5. Phaser tekent de laatst ontvangen posities. Het eigen naamplaatje is mintgroen. De teller toont alleen de huidige room. Vertrekken verwijdert de speler en diens invoer.
 
-De limiet is 32 verbindingen per room. Alle rooms binnen één Node-proces delen de kaart en lantaarns. De simulatie van spelers blijft per room gescheiden.
+De limiet is 32 verbindingen per meadow-room en acht per homestead. Alle meadow-rooms binnen één Node-proces delen de kaart en lantaarns. De simulatie van spelers blijft per room gescheiden.
 
 ## Mobiele bediening en installatie
 
@@ -43,7 +43,7 @@ De originele partituren en instrumenten staan in `scripts/music.mjs`, de geluids
 - Eén actieve sessie per gast. Een nieuwe sessie neemt de vorige over. Een schrijf-ID voorkomt dat oude sessies alsnog voortgang overschrijven. De server bewaart gewijzigde grondposities elke drie seconden en bij vertrek. Bij herstel controleert hij steun en vrije ruimte. Bij een crash kan de laatste beweging verloren gaan.
 - Na een netwerkbreuk blijft de plaats 12 seconden gereserveerd. De browser probeert eerst de socket te herstellen en daarna opnieuw in te loggen. De server stuurt de omliggende chunks opnieuw.
 - moonfall.worlds bevat de seed, versie, tegels, decoratie, lichtstatus en revisie. De server controleert bij een schakelverzoek de grondpositie, afstand, revisie en sessie. Een voorwaardelijke update voorkomt dubbele wijzigingen. Pas na opslag zien spelers de nieuwe stand.
-- Voor de optionele opslagtest voer je vanuit apps/server `MOONFALL_TEST_DATABASE="$DATABASE_URL" pnpm test` uit met een geëxporteerde test-URL. De test gebruikt een uniek schema en draait de transactie terug.
+- Gebruik een aparte, lege testdatabase en stel uitsluitend daarvoor MOONFALL_TEST_DATABASE in. Vanuit de projectmap draaien `pnpm verify` en `pnpm --filter @rpg/server bench:homes` de opslagtests respectievelijk de meting van de zoekfunctie. Elke proef maakt een uniek schema in een transactie die wordt teruggedraaid.
 
 ## Verzamelen en rugzak
 
@@ -80,7 +80,7 @@ De server genereert bij de eerste start één kaart van 512 × 128 tegels van 16
 - De server bewaart de volledige kaart en maakt een gedeelde cache per room. De 64 chunks bevatten elk 32 × 32 tegels. Rond de speler ligt een venster van maximaal 3 × 3 chunks. Bij de start zijn dat er zes. Na een grensovergang bevat keep alle actieve sleutels en added alleen de nieuwe chunks. De spelerslijst blijft voor de hele room zichtbaar.
 - Elke chunk heeft lokale rijvolgorde. In tiles is 0 lucht, c een open grot, 1–2 gras, 3–4 aarde, 5–6 steen, 7 erts en 9 een houten platform dat alleen bij het landen botsingen geeft. Props bepalen ook de oogstplekken. De server controleert voor elke bewegingsstap alleen de relevante tegels aan de rand van het personage.
 - Phaser bewaart naburige chunks als tekst en tekent pas bij nadering een textuur van 512 × 512 pixels. Een extra marge voorkomt dat boomtoppen aan de schermrand verdwijnen. Buiten beeld geeft de client texturen en objecten vrij. De camera, parallax, lichtgloed en pixels zijn lokale presentatie.
-- Tegelbewerkingen en overdracht tussen rooms vallen buiten deze versie. De tests controleren alle chunkranden, 32 seeds, afdalen en weer omhoog springen, een late deelnemer en ongeldige invoer.
+- Tegelbewerkingen vallen buiten deze versie. Reizen tussen rooms kan via Lantern Walk. De tests controleren alle chunkranden, 32 seeds, afdalen en weer omhoog springen, een late deelnemer en ongeldige invoer.
 
 ## Volgende stappen richting MMO
 
@@ -107,7 +107,7 @@ De server simuleert slimes per kamer op de grasplateaus ten oosten van het start
 
 Moonstep gebruikt hetzelfde attack-bericht en dezelfde wachttijd van 600 ms. Tot en met 32 px volgt de slag na 140 ms. Tussen 32 en 64 px controleert de server eerst de volledige strook tot het doel op steun en vrije ruimte. Na 50 ms aanloop schuift de speler in 90 ms maximaal 32 px op. De slag volgt na 200 ms. Een sprong, het wegvallen van het doel, een nederlaag of het verbreken van de verbinding onderbreekt de beweging en de nog niet uitgevoerde slag. De speler blijft kwetsbaar.
 
-In meadow_v17 deelt Player het volgnummer attackId, het vertrekpunt dashFrom en het bevestigde raakpunt impactX en impactY. Nul betekent dat het vertrekpunt of raakpunt ontbreekt. De timers en het gekozen doel blijven op de server. Phaser gebruikt de laatste vijf kolommen van de atlas voor aanvalshoudingen. De twee blauwe schaduwen volgen de afgelegde afstand. Alleen een bevestigde treffer krijgt een inslageffect. Zie [het PixelFX-onderzoek](pixelfx-combat.md).
+In meadow_v18 deelt Player het volgnummer attackId, het vertrekpunt dashFrom en het bevestigde raakpunt impactX en impactY. Nul betekent dat het vertrekpunt of raakpunt ontbreekt. De timers en het gekozen doel blijven op de server. Phaser gebruikt de laatste vijf kolommen van de atlas voor aanvalshoudingen. De twee blauwe schaduwen volgen de afgelegde afstand. Alleen een bevestigde treffer krijgt een inslageffect. Zie [het PixelFX-onderzoek](pixelfx-combat.md).
 
 De dichtstbijzijnde speler bij de buit krijgt één kristal en 10 XP of, bij een gekroonde slijm, een Moon core en 30 XP. Een uniek token in moonfall.rewards koppelt de XP en de inventariswijziging in één SQL-statement aan de actieve gast. Bij het laden telt de server de XP van die gast op. De effecten voor de slag, de treffer en het genezen zijn lokaal gegenereerde PixelFX-spritesheets. Draai pnpm skills:setup en daarna pnpm generate:assets om ze opnieuw te maken.
 
@@ -115,23 +115,25 @@ De dichtstbijzijnde speler bij de buit krijgt één kristal en 10 XP of, bij een
 
 De server accepteert via work ook equip (item en wear) en upgrade (stat). Dezelfde wachtrij als voor maken en verzamelen voorkomt gelijktijdige wijzigingen per speler. Per actie geldt 250 ms wachttijd. De server controleert bezit en berekent beschikbare punten uit de opgeslagen XP. Per niveau vanaf 2 is één punt beschikbaar tot niveau 10. De drempel voor niveau n is 5 × n × (n − 1) XP.
 
-De migratie voegt een optioneel JSONB-veld profile aan moonfall.guests toe. Bestaande gasten beginnen met lege uitrusting en behouden hun XP. De actieve schrijver slaat wapen, pantser, kracht en vitaliteit op voordat de kamer de wijziging deelt. De inventaris blijft privé. De server bepaalt de aanvalskracht bij het begin van de slag en controleert het doel bij de treffer. Het pantser geldt bij ontvangst van schade. De twee slagen van het Moon sword vormen samen één aanval.
+Het optionele JSONB-veld profile in moonfall.guests bevat uitrusting en gekozen eigenschappen. De actieve schrijver slaat wapen, pantser, kracht en vitaliteit op voordat de kamer de wijziging deelt. De inventaris blijft privé. De server bepaalt de aanvalskracht bij het begin van de slag en controleert het doel bij de treffer. Het pantser geldt bij ontvangst van schade. De twee slagen van het Moon sword vormen samen één aanval.
 
 ## Dorpsbewoners en opdrachten
 
 De client tekent de drie bewoners op vaste posities uit het protocol. De server verwerkt alleen de opdracht en actie, controleert afstand en ondergrond en telt de twee meetpunten vanuit de simulatie. De twee grotmissies lezen het eigen bezit van de speler, ook na uitrusten. Alleen de eigenaar ontvangt het dagboek bij de eerste synchronisatie, bij herstel en na een wijziging. Andere spelers zien XP en de ster via het veld laureate.
 
-De opstartmigratie voegt guests.journal (jsonb) toe. Bij null begint de speler met een leeg dagboek. Eén SQL-statement controleert schrijver, geldigheid en vorige dagboekinhoud, vervangt het dagboek en voegt bij inlevering één XP-beloning toe. De server publiceert de wijziging na bevestiging en wacht bij vertrek op lopende opslag.
+Het dagboek staat in guests.journal (jsonb). Bij null begint de speler met een leeg dagboek. Eén SQL-statement controleert schrijver, geldigheid en vorige dagboekinhoud, vervangt het dagboek en voegt bij inlevering één XP-beloning toe. De server publiceert de wijziging na bevestiging en wacht bij vertrek op lopende opslag.
 
 ## Reizen en boeren
 
-De server leidt uit de opgeslagen tegels per kolom de hoogte van de bovenste tegel af. Hij stuurt deze 512 hoogtes als skyline naar de client. Dat houdt het dorp, de akkers en de ingang op dezelfde grond als de spelers, ook op bestaande kaarten. De opgeslagen tegels en checkpoints blijven behouden. Het dorp ligt ten westen van de wegwijzer bij X 4104. De toegang tot Crystal Hollow ligt bij X 4376.
+De server stuurt 512 hoogtes als skyline voor Moonmeadow. Het bericht route kiest een vaste bestemming, waaronder Lantern Walk bij X 3432, de wegwijzer bij X 4104 en Crystal Hollow bij X 4376. De server bepaalt positie en ondergrond. Een speler kan alleen levend en op de grond reizen, buiten winkels en de kerker, zonder aanval of lopende inventarisactie. Tussen reizen geldt 350 ms wachttijd.
 
-Het bericht route bevat een bestemming uit het protocol of een perceelnummer. De server kiest de coördinaten en controleert de ondergrond, HP, een eventuele aanval, inventariswerk en de wachttijd van 350 ms. De normale simulatie werkt de positie en zichtbare chunks bij.
+Een account kan één homestead aanmaken. Het schone schema gebruikt moonfall.homes met een unieke eigenaar, UUID, wereld, indeling, toegang, motief en tuin. Een herhaald verzoek behoudt de oorspronkelijke keuze. De standaard is Public. Private is vanaf de eerste opslag mogelijk. Het spel migreert geen oude percelen en leest geen oude inventarisbewijzen. Installeer client en server van dezelfde versie en gebruik een schone spelomgeving.
 
-De server voegt bij het starten moonfall.homesteads toe. Een perceelnummer en een gast kunnen elk maar één keer voorkomen. De eigenaar en het schrijf-ID blijven op de server. Het veld deed in de privévoorraad bevat het perceelnummer. De openbare kaart plots toont de boerderijnaam, gewassen, oogsttijden, inrichting en revisie. De kamers van één serverproces delen hetzelfde register. De 13 percelen blijven gereserveerd als de gast verloopt.
+De aparte room homestead_v1 gebruikt twee gedeelde chunks van 32 × 32 tegels, eigen spelers, een tuin en plaatsbare voorwerpen. Na vertrek en het verlopen van reserveringen sluit de room. Lege tuinen krijgen geen timer. Moonmeadow synchroniseert geen tuinen. De lijst toont maximaal twaalf openbare adressen per verzoek met naam, motief en favorietstatus. De wandeling toont eerst favorieten en kiest de overige adressen vanaf een dagelijks wisselend punt in de index. Verlopen gastaccounts zonder wachtwoord verdwijnen uit de lijst.
 
-Elke farm-actie vereist een levend personage op de juiste grond. De server controleert eigendom, voorwerpen en een wachttijd van 200 ms. De transactie controleert de actieve schrijver en volledige vorige voorraad onder een gastvergrendeling. De perceelrevisie voorkomt een tweede oogst uit dezelfde opgeslagen toestand. Pas na bevestiging van de transactie ontvangen spelers de wijzigingen. De originele PixelFX-animatie healing-bloom speelt lokaal bij de eerste claim, de oogst en het eten.
+Housing beheert binnen één proces de actieve rooms, de reserveringen en de wisseling van schrijver. Een reservering geldt tien seconden, voor één account, bron en doel. Maximaal zeven gasten inclusief reserveringen en herstelplaatsen delen een huis met de eigenaar. De server controleert sessie, schrijver, toegang en revisie, slaat de buitenpositie en het dagboek op en draagt HP, maaltijd en wachttijden over. De client wist de oude kaart bij een geslaagde wissel. Bij een mislukte overstap blijft de bron actief of herstelt de speler via Moonmeadow. Na vertrek uit een huis komt de speler bij Lantern Walk terug. Huiscoördinaten worden nooit als wereldpositie opgeslagen.
+
+De eigenaar bepaalt de toegang en het motief. Private verwijdert favorieten, haalt het adres uit getoonde lijsten, sluit bezoekers af en maakt eerdere reserveringen en herstelpogingen ongeldig. Een gast kan bewegen en Lumi aaien. Alleen de eigenaar mag de tuin bewerken of voorwerpen plaatsen. De server controleert bereik, grondcontact en een wachttijd van 200 ms. Eén transactie vergelijkt de schrijver, de vorige voorraad en de tuinrevisie, en schrijft tuin en voorraad samen weg. De room publiceert alleen bevestigde wijzigingen.
 
 De server deelt epoch in hele Unix-seconden. Groei na water geven en het herstel van fruit lopen door tijdens afwezigheid. Elk etmaal van 40 minuten begint het volgende seizoen. Bereide maaltijden blijven in de inventaris tot consumptie. Het effect op aanval of verdediging duurt maximaal 120 seconden in de actieve sessie.
 

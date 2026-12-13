@@ -86,6 +86,7 @@ function disconnected(message: string) {
 }
 const position = element("#position");
 const notice = element("#notice");
+const visitEnded = "This visit has ended. Returning to Willowbrook.";
 const lamp = element("#lamp");
 
 const endpoint =
@@ -125,7 +126,7 @@ class MeadowScene extends Phaser.Scene {
   private retry = 0;
   private connection: GameRoom | undefined;
   private switching: GameRoom | undefined;
-  private evicted = false;
+  private arrivalNotice: string | undefined;
   private lastSent = 0;
   private lastAxis: Direction = 0;
 
@@ -315,6 +316,7 @@ class MeadowScene extends Phaser.Scene {
       return;
     }
     this.clearMap();
+    this.atlas?.arrived();
     this.bind(target, true);
   }
   private bind(room: GameRoom, arrived: boolean) {
@@ -346,7 +348,7 @@ class MeadowScene extends Phaser.Scene {
         this.inventory.access(room.name !== ROOM, reply.info.owner);
       }
       if (reply.action === "ended") {
-        this.evicted = true;
+        this.arrivalNotice = visitEnded;
       }
       this.atlas?.home(reply);
     });
@@ -416,20 +418,15 @@ class MeadowScene extends Phaser.Scene {
       }
       connection.textContent = "";
       this.retry = 0;
-      notice.textContent = this.evicted
-        ? "This visit has ended. Returning to Willowbrook."
-        : "";
-      if (this.evicted) {
+      notice.textContent = this.arrivalNotice ?? "";
+      if (this.arrivalNotice) {
         this.time.delayedCall(5000, () => {
-          if (
-            current() &&
-            notice.textContent?.startsWith("This visit has ended.")
-          ) {
+          if (current() && notice.textContent === visitEnded) {
             notice.textContent = "";
           }
         });
       }
-      this.evicted = false;
+      this.arrivalNotice = undefined;
       this.room = room;
       this.axis.clear();
       if (travelCue) {
@@ -468,8 +465,8 @@ class MeadowScene extends Phaser.Scene {
       this.switching = undefined;
       this.connection = undefined;
       this.clearMap();
-      if (code === EVICTED || this.evicted) {
-        this.evicted = true;
+      if (code === EVICTED || this.arrivalNotice) {
+        this.arrivalNotice = visitEnded;
         this.start();
         return;
       }

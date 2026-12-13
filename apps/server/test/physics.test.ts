@@ -6,14 +6,13 @@ import {
   COLUMNS,
   destination,
   FLOOR,
-  WALK_X,
   nearby,
   Player,
-
   ROWS,
   surfaceY,
   TILE,
   villagers,
+  WALK_X,
   WORLD_WIDTH,
 } from "@rpg/protocol";
 import { defaults } from "../src/character.ts";
@@ -185,15 +184,13 @@ test("every map route lands on solid ground on old and new world seeds", () => {
     const heights = skyline(grid);
     const body = { ...spawn(4104), axis: 1 };
     const { player } = body;
-    {
-      assert.equal(ride(body, "walk", heights), "");
-      assert.equal(body.axis, 0);
-      assert.equal(player.x, WALK_X);
-      assert.equal(player.x, destination("walk"));
-      simulate(body, 0, 100, grid);
-      assert.ok(player.grounded);
-      assert.equal(player.y, surfaceY(heights, player.x));
-    }
+    assert.equal(ride(body, "walk", heights), "");
+    assert.equal(body.axis, 0);
+    assert.equal(player.x, WALK_X);
+    assert.equal(player.x, destination("walk"));
+    simulate(body, 0, 100, grid);
+    assert.ok(player.grounded);
+    assert.equal(player.y, surfaceY(heights, player.x));
     for (const id of villagers) {
       assert.equal(ride(body, id, heights), "");
       simulate(body, 0, 100, grid);
@@ -215,13 +212,7 @@ test("every map route lands on solid ground on old and new world seeds", () => {
 test("map travel rejects forged coordinates, bad plot ids and dungeon escapes", () => {
   const body = { ...spawn(4104), axis: 0 };
   const heights = skyline(terrain);
-  for (const invalid of [
-    { x: 3432, y: 384 },
-    "forge",
-    0,
-    1, 13, 14,
-    1.2,
-  ]) {
+  for (const invalid of [{ x: 3432, y: 384 }, "forge", 0, 1, 13, 14, 1.2]) {
     assert.ok(ride(body, invalid, heights));
   }
   assert.equal(body.player.x, 4104);

@@ -156,3 +156,46 @@ test("Lantern Walk, public visits and a private gate", async ({
   await visitor.close();
   expect(errors).toEqual([]);
 });
+
+test("owner can craft, place and pack a banner beyond the cottage", async ({
+  page,
+}, info) => {
+  await enter(page);
+  const gather = page.locator("#gather");
+  await expect(gather).toHaveText("Gather plant fiber");
+  await gather.tap();
+  await expect(gather).toHaveText("Pick up plant fiber");
+  await gather.tap();
+  await expect(page.locator("#hotbar button").nth(1)).toHaveText("1");
+  const owner = atlas(page);
+  await page.keyboard.press("m");
+  await owner.route("Start my homestead").tap();
+  await owner.button("Private").tap();
+  await owner.button("Create and travel").tap();
+  await expect(page.locator("#tend")).toHaveText("Tend farm");
+  await page.keyboard.press("i");
+  await page.locator("#make").tap();
+  await page.getByRole("button", { name: "Craft banner" }).tap();
+  await expect(page.locator("#work-message")).toHaveText("Banner crafted.");
+  await page.keyboard.press("Escape");
+  await page.keyboard.down("ArrowLeft");
+  await page.waitForFunction(
+    () =>
+      Number(document.querySelector("#position")?.textContent?.slice(2)) < 376
+  );
+  await page.keyboard.up("ArrowLeft");
+  await page.keyboard.press("i");
+  await page.locator("#make").tap();
+  await page.getByRole("button", { name: "Place banner here" }).tap();
+  await expect(page.locator("#inventory")).toBeHidden();
+  await page.screenshot({ path: info.outputPath("banner.png") });
+  await page.keyboard.press("i");
+  await expect(page.locator("#pack")).toHaveText("Pack up banner");
+  await page.locator("#pack").tap();
+  await expect(page.locator("#inventory")).toBeHidden();
+  await page.keyboard.press("i");
+  await page.locator("#make").tap();
+  await expect(
+    page.getByRole("button", { name: "Place banner here" })
+  ).toBeVisible();
+});

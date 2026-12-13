@@ -269,6 +269,28 @@ function bedView(layer: Layer, x: number) {
     }
   };
 }
+// Short lengths of fence leave the gate, beds and player-built objects clear.
+function borders(layer: Layer) {
+  const fence = layer.scene.add.graphics().setDepth(-1);
+  layer.add(fence);
+  for (const start of [HOME_X - 166, HOME_X + 82]) {
+    fence.fillStyle(0x35_21_3a).fillRect(start, HOME_Y - 9, 48, 4);
+    fence.fillStyle(0xad_5d_49).fillRect(start, HOME_Y - 8, 48, 2);
+    for (let i = 0; i < 5; i += 1) {
+      const x = start + 12 * i;
+      fence.fillStyle(0x35_21_3a).fillRect(x - 2, HOME_Y - 12, 5, 12);
+      fence.fillStyle(0x97_51_46).fillRect(x - 1, HOME_Y - 11, 3, 10);
+      fence.fillStyle(0xea_9e_67).fillRect(x - 1, HOME_Y - 11, 3, 2);
+      fence
+        .fillStyle(0x28_77_67)
+        .fillRect(x + 3, HOME_Y - 4, 2, 4)
+        .fillRect(x + 6, HOME_Y - 6, 1, 6);
+      fence
+        .fillStyle(i % 2 ? 0xff_b3_86 : 0xcb_96_de)
+        .fillRect(x + 5, HOME_Y - 7, 3, 2);
+    }
+  }
+}
 function orchard(layer: Layer, open: () => void, tend: () => void) {
   const { scene } = layer;
   const picture = (offset: number, key: string) => {
@@ -278,6 +300,7 @@ function orchard(layer: Layer, open: () => void, tend: () => void) {
     layer.add(item);
     return item;
   };
+  borders(layer);
   moonGate(layer, HOME_X - 112, HOME_Y, open);
   picture(-10, "cottage").setInteractive({ useHandCursor: true }).on(tap, tend);
   const bench = picture(-50, "bench");
@@ -338,7 +361,8 @@ export function fields(scene: Phaser.Scene, visit: Visit, tend: () => void) {
     if (state.home) {
       const garden = state.gardens.get("yard");
       if (garden && (last !== state.epoch || revision !== garden.revision)) {
-        layer ??= scene.add.layer().setDepth(0.4);
+        // The bordering fence sits behind the buildings players place.
+        layer ??= scene.add.layer().setDepth(-0.3);
         update ??= orchard(layer, () => visit(), tend);
         update(garden, state.epoch);
         ({ revision } = garden);

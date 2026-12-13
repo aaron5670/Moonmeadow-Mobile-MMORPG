@@ -436,6 +436,7 @@ test("offline visits share one orchard across meadows and privacy revokes all ac
   const [back] = returns;
   assert.ok(back);
   assert.deepEqual(await directory(back, find), []);
+  await delay(380);
   assert.deepEqual(await back.reply(visit), unavailable);
   assert.deepEqual(back.passes, []);
   await delay(1050);
@@ -485,6 +486,7 @@ test("seven visitors, including a reservation and a reconnect hold, still leave 
     pending.client,
     pending.client.consumeSeatReservation<WorldState>(pass, World)
   );
+  await assert.rejects(eighth.client.reconnect<WorldState>(token, World));
   const rejoined = await play(
     t,
     first.client,
@@ -545,5 +547,42 @@ test("forged requests and superseded passes cannot move a character", async (t) 
   );
   assert.equal(home.room.state.players.size, 1);
   await home.room.leave();
+  await sleeping(t);
+});
+
+test("failed orchard and access saves leave the published home unchanged", async (t) => {
+  const claims = t.mock.method(Housing.prototype, "claim");
+  const host = await trip(await play(t, (await account("Elm")).client), start);
+  const housing = claims.mock.calls[0]?.this;
+  assert.ok(housing instanceof Housing);
+  claims.mock.restore();
+  const visitor = await play(t, (await account("Ivy")).client);
+  const [entry] = await directory(visitor, { ...browse, name: "Elm" });
+  assert.ok(entry);
+  const watching = await trip(visitor, { action: "visit", id: entry.id });
+  const revision = watching.yard()?.revision;
+  t.mock.method(housing.store, "save", () => Promise.resolve(false), {
+    times: 1,
+  });
+  t.mock.method(housing.store, "settings", () => Promise.resolve(false), {
+    times: 1,
+  });
+  assert.equal(
+    await host.farm({ action: "pick" }),
+    "Farm save rejected. Reconnect and try again."
+  );
+  assert.deepEqual(await host.reply(closedGate), {
+    action: "error",
+    message: "Home settings could not be saved.",
+  });
+  assert.deepEqual(host.bags, [{}]);
+  assert.equal((await housing.store.get(entry.id))?.visibility, "public");
+  assert.equal(watching.yard()?.revision, revision);
+  assert.deepEqual(watching.closed, []);
+  await delay(240);
+  assert.equal(await host.farm({ action: "pick" }), "");
+  await t.waitFor(() => assert.ok(watching.yard()?.pickAt));
+  assert.deepEqual(watching.bags, [{}]);
+  await Promise.all([watching.room.leave(), host.room.leave()]);
   await sleeping(t);
 });

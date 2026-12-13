@@ -13,11 +13,7 @@ export const fruit = ["cherry", "peach", "apple", "pear"] as const;
 export const produce = [...crops, ...fruit] as const;
 export const meals = ["soup", "tart"] as const;
 export const furniture = ["bench", "planter"] as const;
-export const goodsFromFarm = [
-  ...produce,
-  ...meals,
-  ...furniture,
-] as const;
+export const goodsFromFarm = [...produce, ...meals, ...furniture] as const;
 export const growSeconds = { carrot: 8, pumpkin: 18 };
 export const seasons = [
   { name: "Spring", fruit: "cherry" },
@@ -46,7 +42,6 @@ export type Garden = InstanceType<typeof Plot>;
 
 const bed = z.enum(["left", "right"]);
 export const farmIntent = z.discriminatedUnion("action", [
-
   z.strictObject({
     action: z.literal("plant"),
 
@@ -66,10 +61,12 @@ export const farmIntent = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("eat"), item: z.enum(meals) }),
 ]);
 export type FarmIntent = z.infer<typeof farmIntent>;
-export const routeIntent = z.enum(["meadow","hollow","walk",...villagers]);
+export const routeIntent = z.enum(["meadow", "hollow", "walk", ...villagers]);
 export type Route = z.infer<typeof routeIntent>;
-export function destination(route:Route){
- if (route==="walk") return WALK_X;
+export function destination(route: Route) {
+  if (route === "walk") {
+    return WALK_X;
+  }
   if (route === "meadow") {
     return 4104;
   }

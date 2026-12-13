@@ -32,13 +32,13 @@ test("relic quests honor existing treasures, range, failed saves and duplicate r
   quests.act(claim, { shell: 1 }, 750);
   assert.equal(writes, 1);
   quests.act(claim, relic, 1000);
-  await quests.flush();
+  assert.equal(await quests.flush(), false);
   assert.equal(hero.xp, 0);
   assert.equal(hero.laureate, false);
   assert.equal(updates.at(-1)?.book.elara, "active");
   quests.act(claim, relic, 1250);
   quests.act(claim, relic, 1500);
-  await quests.flush();
+  assert.equal(await quests.flush(), true);
   quests.act(claim, relic, 1750);
   assert.equal(writes, 3);
   assert.equal(hero.xp, 60);

@@ -285,11 +285,13 @@ export function atlas(
     bag = {};
     pending = undefined;
     query = undefined;
+    lookupAt = 0;
     walk = [];
     walkDay = -1;
     travelling = false;
     open.hidden = true;
     tend.hidden = true;
+    tend.disabled = false;
     location.textContent = "";
     buff.hidden = true;
     buff.textContent = "";
@@ -353,6 +355,10 @@ export function atlas(
         walkDay = -1;
         break;
       case "error":
+        // A failed scenery lookup must never interrupt a walk or open a dialog.
+        if (!(travelling || (dialog.open && active === "homes"))) {
+          return;
+        }
         travelling = false;
         if (!dialog.open) {
           show("map");
@@ -378,7 +384,7 @@ export function atlas(
     const day = Math.floor(state.epoch / 86_400);
     if (player.x > WALK_X + 275 || player.x < WALK_X - 1100 || player.y > 480) {
       walkDay = -1;
-    } else if (day !== walkDay) {
+    } else if (!dialog.open && day !== walkDay) {
       walkDay = day;
       sendHome({ action: "list", mode: "walk" });
       lookupAt = time + 560;
@@ -409,9 +415,17 @@ export function atlas(
     if (tend.hidden !== !label) {
       tend.hidden = !label;
     }
+    const waiting =
+      state.home && !info?.owner && (travelling || scene.time.now < ready);
+    if (tend.disabled !== waiting) {
+      tend.disabled = waiting;
+    }
     if (tend.textContent !== label) {
       tend.textContent = label;
     }
+    showLocation(state);
+  }
+  function showLocation(state: WorldState) {
     if (state.home && info) {
       const name = title(state, info);
       const text =
@@ -440,6 +454,9 @@ export function atlas(
   }
   return {
     reset,
+    arrived() {
+      ready = scene.time.now + 365;
+    },
     farmed,
     home: receive,
     items(next: Inventory) {

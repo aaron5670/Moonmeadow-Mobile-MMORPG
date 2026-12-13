@@ -1,6 +1,7 @@
 {
   "extends": ["//"],
   "tasks": {
+    "test": { "passThroughEnv": ["MOONFALL_TEST_DATABASE"] },
     "dev": {
       "passThroughEnv": ["$TURBO_EXTENDS$", "DATABASE_URL", "NODE_ENV"]
     }
