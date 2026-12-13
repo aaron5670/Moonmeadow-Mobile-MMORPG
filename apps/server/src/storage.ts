@@ -1,0 +1,180 @@
+import { randomUUID } from "node:crypto";
+import type { Appearance,Profile } from "@rpg/protocol";
+import { appearance, profile,starter,ELITE_XP, COLUMNS, ROWS, SLIME_XP } from "@rpg/protocol";
+import type { ISql, Sql, TransactionSql } from "postgres";
+import { z } from "zod";
+import { defaults } from "./character.ts";
+import { harvestStorage, initializeHarvest } from "./harvest-storage.ts";
+import { generate, worldSeed } from "./terrain.ts";
+import { workshopStorage } from "./workshop.ts";
+
+const size = COLUMNS * ROWS;
+const map = z.object({
+  version: z.literal(1),
+  tiles: z
+    .string()
+    .length(size)
+    .regex(/^[0-79c]+$/u),
+  props: z
+    .string()
+    .length(size)
+    .regex(/^[.TPLRFMGB]+$/u),
+  lights: z.int().min(0).max(3),
+  revision: z.int().nonnegative(),
+});
+const record = z.object({
+  id: z.uuid(),
+  serial: z.int().positive(),
+  look: appearance.nullable(),
+ profile:profile.nullable(),
+  x: z.number().nullable(),
+  y: z.number().nullable(),
+});
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export async function initialize(sql: ISql, schema = "moonfall") {
+  const worlds = sql(`${schema}.worlds`);
+  const guests = sql(`${schema}.guests`);
+  await sql`select pg_advisory_xact_lock(740835001)`;
+  await sql`create schema if not exists ${sql(schema)}`;
+  // Migration 1. Never regenerate an existing world from a changed environment.
+  await sql`create table if not exists ${worlds} (
+ id text primary key, seed text not null, version integer not null,
+ tiles text not null, props text not null, lights smallint not null default 3 check(lights between 0 and 3),
+ revision integer not null default 0, updated_at timestamptz not null default now())`;
+  await sql`create table if not exists ${guests} (
+ id uuid primary key default gen_random_uuid(), serial integer generated always as identity unique,
+ session_hash text unique not null, expires_at timestamptz not null,
+ writer uuid, world_id text not null references ${worlds}(id),
+ look jsonb, name_key text unique, x double precision, y double precision,
+ updated_at timestamptz not null default now())`;
+  await sql`alter table ${guests} add column if not exists profile jsonb`;
+  await initializeHarvest(sql, schema);
+  await sql`create table if not exists ${sql(`${schema}.rewards`)} (
+    token uuid primary key, guest_id uuid not null references ${guests}(id), xp integer not null check(xp>0))`;
+  await sql`create index if not exists rewards_guest on ${sql(`${schema}.rewards`)}(guest_id)`;
+  await sql`create table if not exists ${sql(`${schema}.buildings`)} (
+    node integer primary key, owner uuid not null references ${guests}(id), item text not null)`;
+  const existing = await sql`select 1 from ${worlds} where id='maanweide'`;
+  if (existing.length) {
+    return;
+  }
+  const level = generate(worldSeed);
+  await sql`insert into ${worlds}(id,seed,version,tiles,props)
+ values('maanweide',${worldSeed},1,${level.tiles},${level.props}) on conflict(id) do nothing`;
+}
+
+export async function storage(sql: Sql | TransactionSql, schema = "moonfall") {
+  const worlds = sql(`${schema}.worlds`);
+  const guests = sql(`${schema}.guests`);
+  const [world] =
+    await sql`select version,tiles,props,lights,revision from ${worlds} where id='maanweide'`;
+  const level = map.parse(world);
+  const rewards = sql(`${schema}.rewards`);
+  const gathering = await harvestStorage(sql, schema);
+  return {
+    level,
+    workshop: await workshopStorage(sql, schema),
+    gathering,
+    activeHarvests: await gathering.activeHarvests(Date.now()),
+    async saveProfile(id:string,writer:string,next:Profile){
+ const rows=await sql`update ${guests} set profile=${sql.json({...next})} where id=${id} and writer=${writer} and expires_at>clock_timestamp() returning id`;
+ return rows.length===1;
+ },
+ async reward(id: string, writer: string, token: string, elite=false) {
+      const [row] = await sql`with claim as (
+        insert into ${rewards}(token,guest_id,xp)
+        select ${token},id,${elite?ELITE_XP:SLIME_XP} from ${guests} where id=${id} and writer=${writer}
+        and expires_at>clock_timestamp() for update on conflict(token) do nothing returning guest_id
+      )
+      insert into ${sql(`${schema}.inventory`)} as stacks(guest_id,item,quantity)
+      select guest_id,${elite?'core':'crystal'},1 from claim
+      on conflict(guest_id,item) do update set quantity=stacks.quantity+1 returning quantity`;
+      return (
+        row && z.object({ quantity: z.int().positive() }).parse(row).quantity
+      );
+    },
+    async issue(hash: string) {
+      await sql`insert into ${guests}(session_hash,expires_at,world_id)
+ values(${hash},now()+interval '90 days','maanweide')`;
+    },
+    async identify(hash: string) {
+      const [row] =
+        await sql`select id from ${guests} where session_hash=${hash} and expires_at>clock_timestamp()`;
+      return row ? z.object({ id: z.uuid() }).parse(row).id : undefined;
+    },
+    async claim(id: string) {
+      const writer = randomUUID();
+      const [row] = await sql`update ${guests} set writer=${writer}
+ where id=${id} and expires_at>clock_timestamp() returning id,serial,look,x,y,profile`;
+      const data = record.parse(row);
+      const [earned] =
+        await sql`select coalesce(sum(xp),0)::int as xp from ${rewards} where guest_id=${id}`;
+      return {
+        id,
+        writer,
+        xp: z.object({ xp: z.int().nonnegative() }).parse(earned).xp,
+        inventory: await gathering.inventory(id),
+ profile:data.profile??starter,
+        look: data.look ?? defaults(data.serial - 1),
+        position:
+          data.x === null || data.y === null
+            ? undefined
+            : { x: data.x, y: data.y },
+      };
+    },
+    async valid(id: string, writer: string) {
+      const rows =
+        await sql`select 1 from ${guests} where id=${id} and writer=${writer} and expires_at>clock_timestamp()`;
+      return rows.length === 1;
+    },
+    async dress(id: string, writer: string, look: Appearance) {
+      try {
+        const rows =
+          await sql`update ${guests} set look=${sql.json({ ...look })},name_key=${look.name.toLowerCase()},updated_at=clock_timestamp()
+ where id=${id} and writer=${writer} and expires_at>clock_timestamp()`;
+        return rows.count === 1 ? "" : "Session expired.";
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          "code" in error &&
+          error.code === "23505"
+        ) {
+          return "That name is already taken.";
+        }
+        return "Save failed. Try again.";
+      }
+    },
+    async checkpoint(id: string, writer: string, point: Point) {
+      const rows =
+        await sql`update ${guests} set x=${point.x},y=${point.y},updated_at=clock_timestamp()
+ where id=${id} and writer=${writer} and expires_at>clock_timestamp()`;
+      return rows.count === 1;
+    },
+    async switchLamp(
+      id: string,
+      writer: string,
+      bit: number,
+      revision: number
+    ) {
+      const [row] =
+        await sql`update ${worlds} set lights=lights # ${bit}::int,revision=revision+1,updated_at=clock_timestamp()
+ where id='maanweide' and revision=${revision} and exists(
+ select 1 from ${guests} where id=${id} and writer=${writer} and expires_at>clock_timestamp())
+ returning lights,revision`;
+      if (!row) {
+        return false;
+      }
+      const update = map.pick({ lights: true, revision: true }).parse(row);
+      if (update.revision > level.revision) {
+        Object.assign(level, update);
+      }
+      return true;
+    },
+  };
+}
+export type Store = Awaited<ReturnType<typeof storage>>;

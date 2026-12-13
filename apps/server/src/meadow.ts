@@ -1,0 +1,552 @@
+import type { AuthContext, Client } from "@colyseus/core";
+import { Room, ServerError } from "@colyseus/core";
+import type { Direction, Inventory, WorldState } from "@rpg/protocol";
+import {
+  ATTACK,
+  COLUMNS,
+  DRESS,
+  DRESSED,
+  direction,
+  GATHER,
+  gatheringIntent,
+  HEAL,
+  INVENTORY,
+  JUMP,
+  LAMP,
+  lampOn,
+  maxHealth,starter,ELITE_XP,type Work,
+  MOVE,
+  nearLamp,
+  PET,
+  Player,
+  READY,
+  REPLACED,
+  SAVING,
+  SLIME_XP,
+  STREAM,
+  standingTile,
+  TILE,
+  WORK,
+  WORKED,
+  World,
+  workIntent,
+} from "@rpg/protocol";
+import { animate, changeLook, defaults } from "./character.ts";
+import { Regions } from "./chunks.ts";
+import { combat, fighter, hurt } from "./combat.ts";
+import { gathering } from "./gathering.ts";
+import { dayTick, followFox, habitats } from "./life.ts";
+import type { Body } from "./physics.ts";
+import { advance, jump } from "./physics.ts";
+import type { Runtime } from "./runtime.ts";
+import {train} from "./progression.ts";
+import { checkpoint, safe } from "./saves.ts";
+import type { Store } from "./storage.ts";
+import { Subscription } from "./subscription.ts";
+import { colliders, generate, worldSeed } from "./terrain.ts";
+import { workshop } from "./workshop.ts";
+
+type Account = Awaited<ReturnType<Store["claim"]>>;
+interface Actor extends Body {
+  account: Account | undefined;
+  axis: Direction;
+  client: Client;
+  connected: boolean;
+  editing: boolean;
+  expires: number;
+  happyUntil: number;
+  inventory: Inventory;
+  inventoryTask: Promise<void> | undefined;
+  nextEdit: number;
+  nextGather: number;
+  nextPickup: number;
+  nextWork: Record<Work["action"],number>;
+  retire: () => Promise<void>;
+  save: ReturnType<typeof checkpoint> | undefined;
+  slot: number;
+  stride: number;
+  subscription: Subscription | undefined;
+  timers: ReturnType<typeof fighter>;
+}
+const STEP_MS = 1000 / 30;
+const INPUT_TTL_MS = 400;
+
+export class Meadow extends Room<{ state: WorldState }> {
+  override state = new World({ lights: 3, revision: 0, tick: 0 });
+  override maxClients = 32;
+  override maxMessagesPerSecond = 30;
+  override patchRate = STEP_MS;
+  private readonly bodies = new Map<string, Actor>();
+  private readonly level;
+  private readonly regions;
+  private readonly terrain;
+  private readonly combat;
+  private readonly game: Runtime | undefined;
+  private nextLight = 0;
+  private harvestVersion = -1;
+  private readonly harvest;
+  private readonly workshop;
+  private buildVersion = -1;
+  constructor(game?: Runtime) {
+    super();
+    this.game = game;
+    this.level = game?.store.level ?? generate(worldSeed);
+    this.workshop = game?.workshop ?? workshop(this.level);
+    this.harvest = game?.gathering ?? gathering(this.level.props);
+    this.regions = new Regions(this.level);
+    this.terrain = colliders(this.level.tiles);
+    this.combat = combat(this.state, this.terrain);
+  }
+  override onCreate() {
+    habitats(this.state, this.terrain);
+    for (const action of [ATTACK, HEAL] as const) {
+      this.onMessage(action, (client, raw: unknown) => {
+        const body = this.bodies.get(client.sessionId);
+        if (body?.connected && raw === true) {
+          this.combat[action](body.player, body.timers, this.clock.elapsedTime);
+        }
+      });
+    }
+    this.state.tick = dayTick(Date.now());
+    this.onMessage(PET, (client, raw: unknown) => {
+      const body = this.bodies.get(client.sessionId);
+      if (
+        raw === true &&
+        body?.connected &&
+        body.player.hp &&
+        body.player.foxRest &&
+        this.clock.elapsedTime >= body.happyUntil
+      ) {
+        body.happyUntil = this.clock.elapsedTime + 1800;
+        body.player.happy = true;
+      }
+    });
+    this.onMessage(WORK, (client, raw: unknown) => this.work(client, raw));
+    this.onMessage(GATHER, (client, raw: unknown) => this.gather(client, raw));
+    this.onMessage(DRESS, (client, raw: unknown) => this.dress(client, raw));
+    this.onMessage(LAMP, (client, raw: unknown) => this.light(client, raw));
+    this.onMessage(READY, (client, raw: unknown) => {
+      const body = this.bodies.get(client.sessionId);
+      if (body && raw === true && !body.subscription) {
+        body.subscription = new Subscription();
+        client.send(INVENTORY, body.inventory);
+      }
+    });
+    this.onMessage(MOVE, (client, raw: unknown) => {
+      const result = direction.safeParse(raw);
+      const body = this.bodies.get(client.sessionId);
+      if (body?.player.hp && result.success) {
+        body.axis = result.data;
+        body.expires = this.clock.elapsedTime + INPUT_TTL_MS;
+      }
+    });
+    this.onMessage(JUMP, (client, raw: unknown) => {
+      const body = this.bodies.get(client.sessionId);
+      if (body?.player.hp && raw === true) {
+        jump(body);
+      }
+    });
+    this.clock.setInterval(() => {
+      for (const body of this.bodies.values()) {
+        body.save?.flush().catch(() => Meadow.warn(body, true));
+      }
+    }, 3000);
+    this.setSimulationInterval((dt) => this.step(dt), STEP_MS);
+  }
+  private step(dt: number) {
+    this.state.tick = dayTick(Date.now());
+    this.buildVersion = this.workshop.sync(
+      this.buildVersion,
+      this.state.buildings
+    );
+    this.harvestVersion = this.harvest.sync(
+      Date.now(),
+      this.harvestVersion,
+      this.state.harvested
+    );
+    const level = this.game?.store.level;
+    if (level && this.state.revision !== level.revision) {
+      this.state.revision = level.revision;
+      this.state.lights = level.lights;
+    }
+    for (const body of this.bodies.values()) {
+      if (!body.connected) {
+        continue;
+      }
+      this.combat.updateHero(body.player, body.timers, this.clock.elapsedTime);
+      if (!body.player.hp) {
+        continue;
+      }
+      const previousX = body.player.x;
+      advance(
+        body,
+        body.expires > this.clock.elapsedTime ? body.axis : 0,
+        dt,
+        this.terrain
+      );
+      animate(body, previousX, this.clock.elapsedTime);
+      followFox(body.player, this.terrain, dt, previousX);
+      body.player.happy = this.clock.elapsedTime < body.happyUntil;
+      if (body.save && body.player.grounded) {
+        body.save.latest.x = body.player.x;
+        body.save.latest.y = body.player.y;
+      }
+      const patch = body.subscription?.update(this.regions, body.player);
+      if (patch) {
+        body.client.send(STREAM, patch);
+      }
+    }
+    this.combat.step(this.clock.elapsedTime, dt, this.damage, this.collect);
+  }
+  private readonly damage = (player: Body["player"],elite:boolean) => {
+    for (const body of this.bodies.values()) {
+      if (body.player === player) {
+        hurt(player, body.timers, this.clock.elapsedTime,elite);
+        if (!player.hp) {
+          body.vy = 0;
+          body.axis = 0;
+        }
+        return;
+      }
+    }
+  };
+  private readonly collect = async (player: Body["player"], token: string,elite:boolean) => {
+    const body = Array.from(this.bodies.values()).find(
+      (actor) => actor.player === player
+    );
+    if (!body?.connected || body.inventoryTask) {
+      return false;
+    }
+    let collected = false;
+    const { account } = body;
+    const item=elite?"core":"crystal";
+    const reward = async () => {
+      const count =
+        this.game && account
+          ? await this.game.store.reward(account.id, account.writer, token,elite)
+          : (body.inventory[item] ?? 0) + 1;
+      if (!count) {
+        return;
+      }
+      collected = true;
+      body.inventory[item] = count;
+      player.xp += elite?ELITE_XP:SLIME_XP;
+      if (body.connected) {
+        body.client.send(INVENTORY, body.inventory);
+      }
+    };
+    body.inventoryTask = reward()
+      .catch(() => Meadow.warn(body, true))
+      .finally(() => {
+        body.inventoryTask = undefined;
+      });
+    await body.inventoryTask;
+    return collected;
+  };
+  private static warn(body: Actor, error: boolean) {
+    if (body.connected) {
+      body.client.send(SAVING, error);
+    }
+  }
+  private applyWork(body:Actor,work:Work,account:{id:string;writer:string}){
+ if(work.action==="equip"||work.action==="upgrade"){
+ return train(body.player,body.inventory,work,async next=>this.game?this.game.store.saveProfile(account.id,account.writer,next):true);
+ }
+ return this.workshop.apply(work,standingTile(body.player),body.inventory,account);
+ }
+ private async work(client: Client, raw: unknown) {
+    const body = this.bodies.get(client.sessionId);
+    if (!body?.connected) {
+      return;
+    }
+    const intent = workIntent.safeParse(raw);
+    if (
+      !intent.success ||
+      body.inventoryTask ||
+      this.clock.elapsedTime < body.nextWork[intent.data.action]
+    ) {
+      client.send(WORKED, "Try again in a moment.");
+      return;
+    }
+    if (!(body.player.hp && body.player.grounded)) {
+      client.send(WORKED, "Land on the ground first.");
+      return;
+    }
+    body.nextWork[intent.data.action] = this.clock.elapsedTime + 250;
+    const account = body.account ?? {
+      id: client.sessionId,
+      writer: client.sessionId,
+    };
+    body.inventoryTask = this.applyWork(body,intent.data,account)
+      .then((result) => {
+        if (typeof result === "string") {
+          if (body.connected) {
+            body.client.send(WORKED, result);
+          }
+          return;
+        }
+        body.inventory = result;
+        if (body.connected) {
+          body.client.send(INVENTORY, result);
+          body.client.send(WORKED, "");
+        }
+      })
+      .catch(() => {
+        if (body.connected) {
+          body.client.send(WORKED, "Save failed. Reconnect to try again.");
+        }
+      })
+      .finally(() => {
+        body.inventoryTask = undefined;
+      });
+    await body.inventoryTask;
+  }
+  private async gather(client: Client, raw: unknown) {
+    const body = this.bodies.get(client.sessionId);
+    const now = this.clock.elapsedTime;
+    if (!(body?.connected && body.player.hp) || body.inventoryTask) {
+      return;
+    }
+    const result = gatheringIntent.safeParse(raw);
+    if (!result.success) {
+      return;
+    }
+    const { node, drop } = result.data;
+    const cooldown = drop ? "nextPickup" : "nextGather";
+    if (now < body[cooldown]) {
+      return;
+    }
+    const item = this.harvest.target(node, body.player);
+    if (!item) {
+      return;
+    }
+    body[cooldown] = now + 250;
+    body.inventoryTask = this.harvest
+      .act(body, node, drop, item)
+      .then(() => Meadow.warn(body, false))
+      .catch(() => Meadow.warn(body, true))
+      .finally(() => {
+        body.inventoryTask = undefined;
+      });
+    await body.inventoryTask;
+    if (drop && body.connected) {
+      body.client.send(INVENTORY, body.inventory);
+    }
+  }
+  private async dress(client: Client, raw: unknown) {
+    const body = this.bodies.get(client.sessionId);
+    if (!body) {
+      return;
+    }
+    const now = this.clock.elapsedTime;
+    if (body.editing || now < body.nextEdit) {
+      client.send(DRESSED, "Try again in a moment.");
+      return;
+    }
+    body.nextEdit = now + 350;
+    const result = changeLook(body.player, this.state.players, raw);
+    if (typeof result === "string") {
+      client.send(DRESSED, result);
+      return;
+    }
+    body.editing = true;
+    const { account } = body;
+    const error =
+      this.game && account
+        ? await this.game.store.dress(account.id, account.writer, result)
+        : "";
+    body.editing = false;
+    if (!error) {
+      Object.assign(body.player, result);
+    }
+    if (body.connected) {
+      body.client.send(DRESSED, error, { afterNextPatch: true });
+    }
+  }
+  private async light(client: Client, raw: unknown) {
+    const body = this.bodies.get(client.sessionId);
+    const now = this.clock.elapsedTime;
+    if (
+      !(body?.player.grounded && body.player.hp) ||
+      now < this.nextLight ||
+      raw !== this.state.revision
+    ) {
+      return;
+    }
+    const { player, account } = body;
+    const bit = nearLamp(player);
+    if (!bit) {
+      return;
+    }
+    this.nextLight = now + 500;
+    if (this.game && account) {
+      try {
+        const ok = await this.game.store.switchLamp(
+          account.id,
+          account.writer,
+          bit,
+          this.state.revision
+        );
+        Meadow.warn(body, !ok);
+      } catch {
+        Meadow.warn(body, true);
+      }
+    } else {
+      this.state.lights += lampOn(this.state.lights, bit) ? -bit : bit;
+      this.state.revision += 1;
+    }
+  }
+  override async onAuth(
+    _client: Client,
+    _options: unknown,
+    context: AuthContext
+  ) {
+    if (!this.game) {
+      return true;
+    }
+    try {
+      return (await this.game.auth.authenticate(context.headers)) ?? false;
+    } catch {
+      return false;
+    }
+  }
+  override async onJoin(client: Client, _options: unknown, auth: unknown) {
+    if (!this.game) {
+      this.enter(client);
+      return;
+    }
+    if (typeof auth !== "string") {
+      throw new ServerError(401, "Guest required");
+    }
+    try {
+      await this.game.ownership.join(auth, (account) =>
+        this.enter(client, account)
+      );
+    } catch {
+      // biome-ignore lint/style/useErrorCause: Keep driver details out of room errors.
+      throw new ServerError(503, "Cannot restore guest");
+    }
+  }
+  private enter(client: Client, account?: Account) {
+    const used = new Set(
+      Array.from(this.bodies.values())
+        .filter((entry) => entry.connected)
+        .map((entry) => entry.slot)
+    );
+    let slot = 0;
+    while (used.has(slot)) {
+      slot += 1;
+    }
+    const column =
+      COLUMNS / 2 + Math.ceil(slot / 2) * (slot % 2 === 0 ? -1 : 1);
+    let row = 0;
+    while (this.level.tiles[row * COLUMNS + column] === "0") {
+      row += 1;
+    }
+    const position =
+      account?.position && safe(account.position, this.terrain)
+        ? account.position
+        : { x: column * TILE + TILE / 2, y: row * TILE };
+    const player = new Player({
+      ...(account?.look ?? defaults(slot)),
+      frame: 0,
+      left: false,
+      ...position,
+      foxX: position.x,
+      foxY: position.y,
+      foxRest: false,
+      happy: false,
+      ...(account?.profile??starter),hp:maxHealth(account?.profile??starter),
+      xp: account?.xp ?? 0,
+      swing: 0,
+      healWait: 0,
+      grounded: true,
+    });
+    const body: Actor = {
+      player,
+      client,
+      slot,
+      account,
+      inventory: account?.inventory ?? {},
+      nextGather: 0,
+      nextPickup: 0,
+      nextWork: { equip:0,upgrade:0,craft: 0, place: 0, pack: 0 },
+      inventoryTask: undefined,
+      connected: true,
+      editing: false,
+      stride: 0,
+      nextEdit: 0,
+      happyUntil: 0,
+      vy: 0,
+      axis: 0,
+      expires: 0,
+      timers: fighter(),
+      subscription: undefined,
+      save: undefined,
+      retire: async () => {
+        this.state.players.delete(client.sessionId);
+        this.bodies.delete(client.sessionId);
+        if (body.connected) {
+          body.client.leave(REPLACED);
+        }
+        body.connected = false;
+        await body.inventoryTask;
+        await body.save?.flush();
+      },
+    };
+    if (this.game && account) {
+      body.save = checkpoint(this.game.store, account, position, (error) =>
+        Meadow.warn(body, error)
+      );
+    }
+    this.bodies.set(client.sessionId, body);
+    this.state.players.set(client.sessionId, player);
+    return body.retire;
+  }
+  override onDrop(client: Client, code?: number) {
+    const body = this.bodies.get(client.sessionId);
+    if (!body || code === REPLACED) {
+      return;
+    }
+    body.connected = false;
+    this.state.players.delete(client.sessionId);
+    body.axis = 0;
+    body.save?.flush().catch(() => undefined);
+    this.allowReconnection(client, 12).catch(() => undefined);
+  }
+  override async onReconnect(client: Client) {
+    const body = this.bodies.get(client.sessionId);
+    if (!body) {
+      client.leave(REPLACED);
+      return;
+    }
+    const { account } = body;
+    if (
+      this.game &&
+      account &&
+      !(await this.game.store
+        .valid(account.id, account.writer)
+        .catch(() => false))
+    ) {
+      client.leave(REPLACED);
+      return;
+    }
+    body.client = client;
+    this.state.players.set(client.sessionId, body.player);
+    body.connected = true;
+    body.subscription = new Subscription();
+    client.send(INVENTORY, body.inventory);
+  }
+  override async onLeave(client: Client) {
+    const body = this.bodies.get(client.sessionId);
+    if (!body) {
+      return;
+    }
+    body.connected = false;
+    if (this.game && body.account) {
+      await this.game.ownership.leave(body.account.id, body.retire);
+    } else {
+      await body.retire();
+    }
+  }
+}

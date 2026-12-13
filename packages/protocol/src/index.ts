@@ -1,0 +1,196 @@
+import type { SchemaType } from "@colyseus/schema";
+import { schema, t } from "@colyseus/schema";
+import { z } from "zod";
+
+import {GEAR,INGREDIENTS,trainIntent} from "./progression.ts";
+export * from "./progression.ts";
+export const ROOM = "meadow_v11";
+export const TILE = 16;
+export const COLUMNS = 512;
+export const ROWS = 128;
+export const WORLD_WIDTH = COLUMNS * TILE;
+export const FLOOR = 24 * TILE;
+export const DAY_MS = 40 * 60 * 1000;
+export const ATTACK = "attack";
+export const HEAL = "heal";
+export const MAX_HP = 100;
+export const SLIME_HP = 3;
+export const SLIME_XP = 10;
+export const Slime = schema(
+  {
+    x: t.number(),
+    y: t.number(),
+    hp: t.uint8(),
+    warning: t.boolean(),
+    drop: t.boolean(),
+ elite:t.boolean(),
+  },
+  "Slime"
+);
+export const PET = "pet";
+export const Habitat = schema(
+  { x: t.uint16(), y: t.uint16(), span: t.uint8(), rabbit: t.boolean() },
+  "Habitat"
+);
+export const JUMP = "jump";
+export const MOVE = "move";
+export const direction = z.union([z.literal(-1), z.literal(0), z.literal(1)]);
+export type Direction = z.infer<typeof direction>;
+
+export const DRESS = "dress";
+export const DRESSED = "dressed";
+export const FRAMES = 12;
+const dye = z.int().min(0).max(4);
+const style = z.int().min(0).max(2);
+export const appearance = z.strictObject({
+  name: z
+    .string()
+    .trim()
+    .normalize()
+    .regex(/^[\p{L}][\p{L}0-9_-]{1,11}$/u),
+  skin: z.int().min(0).max(3),
+  hair: style,
+  hairColor: dye,
+  outfit: style,
+  fabric: dye,
+  scarf: dye,
+});
+export type Appearance = z.infer<typeof appearance>;
+export const Player = schema(
+  {
+    x: t.number(),
+    y: t.number(),
+    grounded: t.boolean(),
+    name: t.string(),
+    skin: t.uint8(),
+    hair: t.uint8(),
+    hairColor: t.uint8(),
+    outfit: t.uint8(),
+    fabric: t.uint8(),
+    scarf: t.uint8(),
+    frame: t.uint8(),
+    left: t.boolean(),
+    foxX: t.number(),
+    foxY: t.number(),
+    foxRest: t.boolean(),
+    happy: t.boolean(),
+    hp: t.uint8(),
+    xp: t.uint32(),
+    swing: t.int8(),
+    healWait: t.uint8(),
+ weapon:t.string(),armor:t.string(),strength:t.uint8(),vitality:t.uint8(),
+  },
+  "Player"
+);
+export const LAMP = "lamp";
+export const SAVING = "saveWarning";
+export const REPLACED = 4101;
+export const GATHER = "gather";
+export const INVENTORY = "inventory";
+export const MATERIALS = ["wood", "fiber", "stone", "crystal"] as const;
+export type Material = (typeof MATERIALS)[number];
+export const WORK = "work";
+export const WORKED = "worked";
+export const BUILDINGS = ["banner", "fire", "lantern"] as const;
+export const PRODUCTS = ["basket", "axe", ...BUILDINGS,...GEAR] as const;
+export type Product = (typeof PRODUCTS)[number];
+export type Inventory = Partial<Record<(typeof INGREDIENTS)[number] | Product, number>>;
+export const recipes: Record<Product, Partial<Record<(typeof INGREDIENTS)[number], number>>> = {
+oak:{wood:1}, lunar:{core:1,crystal:1}, woven:{fiber:1}, scale:{core:1,stone:1},
+  basket: { fiber: 2 },
+  axe: { wood: 1, stone: 1 },
+  banner: { fiber: 1 },
+  fire: { wood: 1, stone: 1 },
+  lantern: { wood: 1, crystal: 1 },
+};
+const buildingIntent = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("craft"), item: z.enum(PRODUCTS) }),
+  z.strictObject({ action: z.literal("place"), item: z.enum(BUILDINGS) }),
+  z.strictObject({ action: z.literal("pack") }),
+]);
+export const workIntent=z.union([buildingIntent,trainIntent]);
+export type Work = z.infer<typeof workIntent>;
+export function standingTile(player: { x: number; y: number }) {
+  return Math.floor(player.y / TILE) * COLUMNS + Math.floor(player.x / TILE);
+}
+
+export const gatheringIntent = z.strictObject({
+  node: z
+    .int()
+    .min(0)
+    .max(COLUMNS * ROWS - 1),
+  drop: z.uuid().nullable(),
+});
+
+export function materialAt(prop: string, column: number): Material | undefined {
+  switch (prop) {
+    case "T":
+    case "P":
+      return "wood";
+    case "B":
+    case "F":
+    case "M":
+      return column % 7 === 1 ? "stone" : "fiber";
+    case "G":
+      return "crystal";
+    default:
+      return undefined;
+  }
+}
+
+export function inGatheringRange(
+  player: { x: number; y: number; grounded: boolean },
+  x: number,
+  y: number
+) {
+  return (
+    player.grounded && Math.abs(player.x - x) <= TILE * 1.5 && player.y === y
+  );
+}
+
+// Map keys are tile indices. A nonempty token identifies one specific drop.
+export const World = schema(
+  {
+    players: t.map(Player),
+    lights: t.uint8(),
+    revision: t.number(),
+    harvested: t.map("string"),
+    buildings: t.map("string"),
+    tick: t.uint16(),
+    habitats: t.map(Habitat),
+    slimes: t.map(Slime),
+  },
+  "World"
+);
+export type WorldState = SchemaType<typeof World>;
+
+export const CHUNK = 32;
+export const SPAN = CHUNK * TILE;
+export const STREAM = "terrain";
+export const READY = "ready";
+export interface Chunk {
+  props: string;
+  tiles: string;
+  x: number;
+  y: number;
+}
+export interface WindowUpdate {
+  added: Chunk[];
+  keep: string[];
+}
+
+export function nearLamp(player: { x: number; y: number; grounded: boolean }) {
+  if (!player.grounded || player.y !== FLOOR) {
+    return 0;
+  }
+  const west = player.x < WORLD_WIDTH / 2;
+  const lamp = (COLUMNS / 2 + (west ? -3 : 3) + 0.5) * TILE;
+  if (Math.abs(player.x - lamp) > TILE * 2) {
+    return 0;
+  }
+  return west ? 1 : 2;
+}
+
+export function lampOn(lights: number, bit: number) {
+  return lights === 3 || lights === bit;
+}

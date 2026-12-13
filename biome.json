@@ -1,0 +1,105 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "extends": ["ultracite/biome/core", "ultracite/biome/type-aware"],
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    "includes": ["!!**/dist", "!!**/.turbo", "!!.tools", "!!.agents/skills"]
+  },
+  "linter": {
+    "rules": {
+      "suspicious": { "noExplicitAny": "error" },
+      "style": { "noNonNullAssertion": "error" }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["art/**/*.px.js"],
+      "javascript": { "globals": ["pal", "sprite"] }
+    },
+    {
+      "includes": ["apps/client/src/**/*.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "@colyseus/core",
+                      "@colyseus/ws-transport",
+                      "node:*",
+                      "**/server/**",
+                      "@rpg/server",
+                      "@rpg/client",
+                      "**/protocol/src/**"
+                    ],
+                    "message": "Keep runtime dependencies isolated. Share only public @rpg/protocol contracts."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/server/src/**/*.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "phaser",
+                      "@colyseus/sdk",
+                      "**/client/**",
+                      "@rpg/server",
+                      "@rpg/client",
+                      "**/protocol/src/**"
+                    ],
+                    "message": "Keep runtime dependencies isolated. Share only public @rpg/protocol contracts."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/protocol/src/**/*.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "phaser",
+                      "node:*",
+                      "@colyseus/core",
+                      "@colyseus/sdk",
+                      "@colyseus/ws-transport",
+                      "**/apps/**",
+                      "@rpg/server",
+                      "@rpg/client",
+                      "**/protocol/src/**"
+                    ],
+                    "message": "Keep runtime dependencies isolated. Share only public @rpg/protocol contracts."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

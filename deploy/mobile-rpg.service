@@ -1,0 +1,24 @@
+[Unit]
+Description=Mobile RPG Colyseus server
+After=network.target
+
+[Service]
+Type=simple
+User=mobile-rpg
+Group=mobile-rpg
+WorkingDirectory=/srv/mobile-rpg
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=2567
+EnvironmentFile=/etc/mobile-rpg.env
+ExecStart=/usr/bin/node --enable-source-maps apps/server/dist/main.js
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

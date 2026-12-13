@@ -1,0 +1,5 @@
+---
+description: Mobile RPG repository contract and task routing
+alwaysApply: true
+---
+Read the root AGENTS.md before editing. Follow its workspace boundaries and verification gates. Load the relevant .agents/skills/<name>/SKILL.md directly when it is missing from discovery. See docs/prompts.md for task templates.

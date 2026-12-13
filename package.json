@@ -1,0 +1,32 @@
+{
+  "name": "mobile-rpg",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "turbo run build",
+    "check": "turbo run build --filter=@rpg/protocol && ultracite check --error-on-warnings",
+    "dev": "turbo run dev",
+    "fix": "turbo run build --filter=@rpg/protocol && ultracite fix",
+    "generate:assets": "node scripts/generate-assets.mjs",
+    "knip": "knip --treat-config-hints-as-errors && knip --strict --treat-config-hints-as-errors",
+    "skills:setup": "bash scripts/setup-skills.sh",
+    "start": "pnpm --filter @rpg/server start",
+    "test": "turbo run test",
+    "test:e2e": "turbo run build --filter=@rpg/server && playwright test",
+    "typecheck": "tsc --noEmit && turbo run typecheck",
+    "verify": "pnpm check && pnpm typecheck && pnpm test && pnpm build && pnpm knip"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@playwright/test": "1.66.0",
+    "@types/node": "24.19.5",
+    "knip": "6.55.0",
+    "turbo": "2.11.14",
+    "typescript": "7.0.2",
+    "ultracite": "8.3.2"
+  },
+  "packageManager": "pnpm@11.5.1",
+  "engines": {
+    "node": ">=24.22.0 <25"
+  }
+}

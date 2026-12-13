@@ -1,0 +1,394 @@
+import { Client } from "@colyseus/sdk";
+import type {
+  Direction,
+  Inventory,
+  WindowUpdate,
+  WorldState,
+} from "@rpg/protocol";
+import {
+  DRESS,
+  DRESSED,
+  GATHER,
+  INVENTORY,
+  JUMP,
+  LAMP,
+  lampOn,
+  MOVE,
+  nearLamp,
+  PET,
+  READY,
+  REPLACED,
+  ROOM,
+  ROWS,
+  SAVING,
+  STREAM,
+  standingTile,
+  TILE,
+  WORK,
+  WORKED,
+  WORLD_WIDTH,
+  World,
+} from "@rpg/protocol";
+import Phaser from "phaser";
+import { Avatar } from "./avatar";
+import { combatHud, loadCombat } from "./combat";
+import { controls } from "./controls";
+import { inventoryHud } from "./inventory";
+import { Landscape } from "./landscape";
+import { livingWorld } from "./life";
+import { scenery } from "./scenery";
+import { showIcon, wardrobe } from "./wardrobe";
+
+function element(selector: string) {
+  const node = document.querySelector(selector);
+  if (!node) {
+    throw new Error(`Missing HUD element ${selector}`);
+  }
+  return node;
+}
+const status = element("output");
+const position = element("#position");
+const notice = element("#notice");
+const lamp = element("#lamp");
+
+const endpoint =
+  import.meta.env.VITE_SERVER_URL ||
+  (import.meta.env.DEV ? `${location.origin}/game` : location.origin);
+async function join() {
+  const response = await fetch(`${endpoint}/guest`, {
+    method: "POST",
+    credentials: "include",
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) {
+    throw new Error("Cannot open guest session");
+  }
+  return new Client(endpoint).joinOrCreate<WorldState>(ROOM, {}, World);
+}
+
+class MeadowScene extends Phaser.Scene {
+  private readonly avatars = new Map<string, Avatar>();
+  private readonly placed: Avatar[] = [];
+  private room: undefined | Awaited<ReturnType<typeof join>>;
+  private readonly axis = controls(() => this.room?.send(JUMP, true));
+  private readonly lifetime = new AbortController();
+  private readonly inventory = inventoryHud(
+    (node, drop) => this.room?.send(GATHER, { node, drop }),
+    (work) => {
+      if (!this.room) {
+        return false;
+      }
+      this.room.send(WORK, work);
+      return true;
+    },
+    this.lifetime.signal
+  );
+  private targetX = Number.NaN;
+  private targetY = Number.NaN;
+  private targetGrounded = false;
+  private retry = 0;
+  private connection: undefined | Awaited<ReturnType<typeof join>>;
+  private lastSent = 0;
+  private lastAxis: Direction = 0;
+
+  private combat?: ReturnType<typeof combatHud>;
+  private life?: ReturnType<typeof livingWorld>;
+  private background?: ReturnType<typeof scenery>;
+  private terrain?: Landscape;
+  private focus: number | undefined;
+  preload() {
+    loadCombat(this);
+    this.load.spritesheet("life", "/assets/life.png", {
+      frameWidth: 24,
+      frameHeight: 16,
+    });
+    this.load.image("terrain", "/assets/terrain.png");
+    this.load.spritesheet("workshop", "/assets/workshop.png", {
+      frameWidth: 16,
+      frameHeight: 16,
+    });
+    this.load.spritesheet("materials", "/assets/materials.png", {
+      frameWidth: 16,
+      frameHeight: 16,
+    });
+    this.load.spritesheet("adventurers", "/assets/adventurers.png", {
+      frameWidth: 24,
+      frameHeight: 20,
+    });
+  }
+  create() {
+    this.cameras.main.setBounds(0, 0, WORLD_WIDTH, ROWS * TILE);
+    this.background = scenery(this);
+    this.combat = combatHud(
+      this,
+      (action) => this.room?.send(action, true),
+      this.lifetime.signal
+    );
+    this.life = livingWorld(this);
+    this.terrain = new Landscape(this, this.life.add);
+    window.addEventListener(
+      "keydown",
+      (event) => {
+        if (
+          event.code === "KeyF" &&
+          !event.repeat &&
+          !document.querySelector("dialog[open]")
+        ) {
+          this.room?.send(PET, true);
+        }
+      },
+      { signal: this.lifetime.signal }
+    );
+    lamp.addEventListener("click", () =>
+      this.room?.send(LAMP, this.room.state.revision)
+    );
+    window.addEventListener("pagehide", () => {
+      this.lifetime.abort();
+      this.connection?.leave().catch(() => undefined);
+    });
+    window.addEventListener("pageshow", (event) => {
+      if (event.persisted) {
+        location.reload();
+      }
+    });
+    this.inventory.items({});
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.lifetime.abort();
+      this.connection?.leave().catch(() => undefined);
+    });
+    this.start();
+  }
+  private start() {
+    if (this.lifetime.signal.aborted) {
+      return;
+    }
+    this.connect().catch(() => this.retryJoin());
+  }
+  private retryJoin() {
+    if (this.lifetime.signal.aborted) {
+      return;
+    }
+    status.textContent = "Reconnecting…";
+    this.retry = Math.min(8000, this.retry * 2 || 600);
+    window.setTimeout(() => this.start(), this.retry);
+  }
+  private async connect() {
+    const room = await join();
+    if (this.lifetime.signal.aborted) {
+      await room.leave();
+      return;
+    }
+    this.connection = room;
+    room.reconnection.minUptime = 0;
+    room.reconnection.maxRetries = 4;
+    room.reconnection.maxDelay = 1800;
+    room.reconnection.maxEnqueuedMessages = 0;
+    room.onMessage<WindowUpdate>(STREAM, (update) => {
+      this.terrain?.apply(update);
+      this.targetX = Number.NaN;
+      position.setAttribute("data-chunks", update.keep.join(" "));
+    });
+    const reply = wardrobe(
+      () => this.room?.state.players.get(room.sessionId),
+      (look) => {
+        if (this.room === room) {
+          room.send(DRESS, look);
+        } else {
+          reply("No connection.");
+        }
+      }
+    );
+    room.onMessage<string>(DRESSED, reply);
+    room.onMessage<Inventory>(INVENTORY, (items) =>
+      this.inventory.items(items)
+    );
+    room.onMessage<string>(WORKED, (message) => this.inventory.reply(message));
+    room.onStateChange((world) => {
+      const self = world.players.get(room.sessionId);
+      if(self)this.inventory.sync(self);
+      this.inventory.location(
+        self?.grounded
+          ? world.buildings.get(String(standingTile(self)))
+          : undefined
+      );
+      if (this.terrain?.setChanges(world.harvested, world.buildings)) {
+        this.targetX = Number.NaN;
+      }
+    });
+    room.onMessage<boolean>(SAVING, (failed) => {
+      notice.textContent = failed ? "Save failed · Check your connection" : "";
+    });
+    const resume = () => {
+      this.retry = 0;
+      notice.textContent = "";
+      this.room = room;
+      this.lastAxis = 0;
+      status.textContent = `${room.state.players.size} online`;
+      const self = room.state.players.get(room.sessionId);
+      if (self) {
+        showIcon(self);
+      }
+    };
+    room.onStateChange.once(resume);
+    room.onDrop(() => {
+      this.room = undefined;
+      this.combat?.reset();
+      this.inventory.target(undefined);
+      this.inventory.reply("No connection.");
+      status.textContent = "Reconnecting…";
+      lamp.setAttribute("hidden", "");
+      reply("Reconnecting…");
+    });
+    room.onReconnect(() => {
+      this.terrain?.clear();
+      room.onStateChange.once(resume);
+    });
+    room.onLeave((code) => {
+      this.room = undefined;
+      this.combat?.reset();
+      this.inventory.target(undefined);
+      this.inventory.reply("No connection.");
+      this.connection = undefined;
+      this.terrain?.clear();
+      this.focus = undefined;
+      lamp.setAttribute("hidden", "");
+      reply("Disconnected");
+      if (code === REPLACED) {
+        status.textContent = "Playing elsewhere";
+        notice.textContent = "Reload to keep playing here.";
+        return;
+      }
+      this.retryJoin();
+    });
+    room.send(READY, true);
+  }
+  private lighting(world: WorldState, near: number) {
+    this.terrain?.setLights(world.lights);
+    if (lamp.hasAttribute("hidden") === Boolean(near)) {
+      lamp.toggleAttribute("hidden", !near);
+    }
+    const label = lampOn(world.lights, near) ? "Turn off" : "Turn on";
+    if (near && lamp.textContent !== label) {
+      lamp.textContent = label;
+    }
+  }
+  private follow(
+    player: { x: number; y: number; grounded: boolean },
+    world: WorldState,
+    time: number
+  ) {
+    const camera = this.cameras.main;
+    const { zoom } = camera;
+    const yLabel = String(Math.round(player.y));
+    if (position.getAttribute("data-y") !== yLabel) {
+      position.setAttribute("data-y", yLabel);
+    }
+    const grounded = String(player.grounded);
+    if (position.getAttribute("data-grounded") !== grounded) {
+      position.setAttribute("data-grounded", grounded);
+    }
+    const height = camera.height / zoom;
+    const target = player.y - height * 0.115;
+    this.focus ??= target;
+    if (player.grounded || Math.abs(this.focus - target) > height * 0.21) {
+      this.focus += (target - this.focus) * 0.22;
+    }
+    camera.centerOn(player.x, Math.round(this.focus));
+    const width = camera.width / zoom;
+    const x = Math.round(
+      Math.max(width / 2, Math.min(WORLD_WIDTH - width / 2, player.x))
+    );
+    const y = Math.round(
+      Math.max(height / 2, Math.min(ROWS * TILE - height / 2, this.focus))
+    );
+    if (this.life) {
+      this.life.clock(world.tick, time);
+      this.background?.(
+        x,
+        y,
+        width,
+        height,
+        this.life.phase,
+        this.life.brightness
+      );
+      this.life.update(world, x, y, time);
+    }
+    this.terrain?.show(x, y, width, height);
+    const label = `X ${Math.round(player.x)}`;
+    if (position.textContent !== label) {
+      position.textContent = label;
+    }
+  }
+  private avatar(id: string, local: boolean) {
+    let avatar = this.avatars.get(id);
+    if (!avatar) {
+      avatar = new Avatar(this, local, () => this.room?.send(PET, true));
+      this.avatars.set(id, avatar);
+    }
+    return avatar;
+  }
+  override update(time: number) {
+    const { room } = this;
+    if (!room) {
+      return;
+    }
+    const camera = this.cameras.main;
+    const zoom = Math.max(camera.width / 408, camera.height / 352);
+    if (camera.zoom !== zoom) {
+      camera.setZoom(zoom);
+    }
+    const { players } = room.state;
+    if (players.size !== this.avatars.size) {
+      status.textContent = `${players.size} online`;
+    }
+    for (const [id, image] of this.avatars) {
+      if (!players.has(id)) {
+        image.destroy();
+        this.avatars.delete(id);
+      }
+    }
+    this.placed.length = 0;
+    const self = players.get(room.sessionId);
+    if (self) {
+      if (
+        self.x !== this.targetX ||
+        self.y !== this.targetY ||
+        self.grounded !== this.targetGrounded
+      ) {
+        this.targetX = self.x;
+        this.targetY = self.y;
+        this.targetGrounded = self.grounded;
+        this.inventory.target(this.terrain?.target(self));
+      }
+      this.lighting(room.state, nearLamp(self));
+      this.follow(self, room.state, time);
+      this.combat?.draw(room.state, self, time);
+      this.avatar(room.sessionId, true).sync(self, camera, this.placed);
+    }
+    players.forEach((player, id) => {
+      if (id !== room.sessionId) {
+        this.avatar(id, false).sync(player, camera, this.placed);
+      }
+    });
+    const value = this.axis();
+    if (
+      value !== this.lastAxis ||
+      (value !== 0 && time - this.lastSent >= 100)
+    ) {
+      room.send(MOVE, value);
+      this.lastSent = time;
+      this.lastAxis = value;
+    }
+  }
+}
+
+const game = new Phaser.Game({
+  type: Phaser.AUTO,
+  parent: "game",
+  pixelArt: true,
+  roundPixels: true,
+  scale: { mode: Phaser.Scale.RESIZE },
+  scene: MeadowScene,
+});
+
+import.meta.hot?.dispose(() => game.destroy(true));

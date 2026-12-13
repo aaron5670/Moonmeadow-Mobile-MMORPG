@@ -1,0 +1,214 @@
+import type { Player, Slime, WorldState } from "@rpg/protocol";
+import { ATTACK, HEAL, MAX_HP, SLIME_HP } from "@rpg/protocol";
+import Phaser from "phaser";
+
+type Hero = InstanceType<typeof Player>;
+const sheets = {
+  "sword-slash": {
+    frameWidth: 136,
+    frameHeight: 104,
+    end: 23,
+    x: 44,
+    y: 92,
+    scale: 0.43,
+  },
+  "hit-spark": {
+    frameWidth: 136,
+    frameHeight: 80,
+    end: 15,
+    x: 44,
+    y: 64,
+    scale: 0.37,
+  },
+  heal: {
+    frameWidth: 80,
+    frameHeight: 104,
+    end: 57,
+    x: 40,
+    y: 92,
+    scale: 0.44,
+  },
+};
+export function loadCombat(scene: Phaser.Scene) {
+  scene.load.image("slime", "/assets/slime.png");
+  for (const [key, info] of Object.entries(sheets)) {
+    scene.load.spritesheet(key, `/assets/${key}.png`, info);
+  }
+}
+export function flash(
+  scene: Phaser.Scene,
+  key: keyof typeof sheets,
+  x: number,
+  y: number,
+  left = false
+) {
+  const sheet = sheets[key];
+  if (!scene.anims.exists(key)) {
+    scene.anims.create({
+      key,
+      frames: scene.anims.generateFrameNumbers(key, {
+        start: 0,
+        end: sheet.end,
+      }),
+      frameRate: 30,
+    });
+  }
+  const fx = scene.add
+    .sprite(x, y, key)
+    .setOrigin(
+      (left ? sheet.frameWidth - sheet.x : sheet.x) / sheet.frameWidth,
+      sheet.y / sheet.frameHeight
+    )
+    .setScale(sheet.scale)
+    .setFlipX(left)
+    .setDepth(3.2);
+  fx.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => fx.destroy());
+  fx.play(key);
+}
+
+function slimeView(scene: Phaser.Scene) {
+  const sprite = scene.add.image(0, 0, "slime").setOrigin(0.5, 1).setDepth(1.2);
+  const health = scene.add
+    .rectangle(0, 0, 16, 2, 0xff_65_87)
+    .setOrigin(0)
+    .setDepth(1.4);
+  const warning = scene.add
+    .text(0, 0, "!", {
+      fontFamily: "monospace",
+      fontSize: "11px",
+      fontStyle: "bold",
+      color: "#ffdf81",
+      backgroundColor: "#531d48",
+    })
+    .setOrigin(0.5, 1)
+    .setDepth(2.8);
+  let hp = 0;
+  let drop = false;
+  return {
+    draw(slime: InstanceType<typeof Slime>, time: number) {
+      const { x, y } = slime;
+      if (hp > slime.hp) {
+        flash(scene, "hit-spark", x, y);
+      }
+      ({ hp } = slime);
+      if (drop !== slime.drop) {
+        ({ drop } = slime);
+        if (drop) {
+          sprite.setTexture("materials", 3);
+        } else {
+          sprite.setTexture("slime");
+        }
+      }
+      const bounce = Math.max(0, Math.sin(time * 0.009 + x * 0.03));
+      const lift = slime.warning ? 0 : Math.round(bounce * 3);
+      sprite
+        .setVisible(hp > 0 || drop)
+        .setPosition(x, y - lift)
+        .setScale(slime.warning ? 1.18 : 1, slime.warning ? 0.68 : 1);
+      if (slime.warning) {
+        sprite.setTint(0xff_aa_76);
+      } else {
+        sprite.clearTint();
+      }
+      warning.setVisible(slime.warning).setPosition(x, y - 18);
+      health
+        .setVisible(hp > 0)
+        .setPosition(x - 8, y - 21)
+        .setScale(hp / SLIME_HP, 1);
+    },
+    destroy() {
+      sprite.destroy();
+      warning.destroy();
+      health.destroy();
+    },
+  };
+}
+
+function disable(button: HTMLButtonElement, disabled: boolean) {
+  if (button.disabled !== disabled) {
+    button.disabled = disabled;
+  }
+}
+
+export function combatHud(
+  scene: Phaser.Scene,
+  send: (action: typeof ATTACK | typeof HEAL) => void,
+  signal: AbortSignal
+) {
+  const attack = document.querySelector<HTMLButtonElement>("#attack");
+  const heal = document.querySelector<HTMLButtonElement>("#heal");
+  const hp = document.querySelector<HTMLProgressElement>("#hp");
+  const stats = document.querySelector("#stats");
+  const fallen = document.querySelector<HTMLElement>("#fallen");
+  if (!(attack && heal && hp && stats && fallen)) {
+    throw new Error("Missing combat controls");
+  }
+  const options = { signal };
+  attack.addEventListener("click", () => send(ATTACK), options);
+  heal.addEventListener("click", () => send(HEAL), options);
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (event.repeat || document.querySelector("dialog[open]")) {
+        return;
+      }
+      if (event.code === "KeyJ") {
+        send(ATTACK);
+      }
+      if (event.code === "KeyH") {
+        send(HEAL);
+      }
+    },
+    options
+  );
+  const views = new Map<string, ReturnType<typeof slimeView>>();
+  const reset = () => {
+    for (const view of views.values()) {
+      view.destroy();
+    }
+    views.clear();
+    fallen.hidden = true;
+    attack.disabled = true;
+    heal.disabled = true;
+  };
+  signal.addEventListener("abort", reset, { once: true });
+  function drawSlimes(world: WorldState, self: Hero, time: number) {
+    for (const [key, slime] of world.slimes) {
+      if (
+        Math.abs(slime.x - self.x) > 250 ||
+        Math.abs(slime.y - self.y) > 240
+      ) {
+        views.get(key)?.destroy();
+        views.delete(key);
+        continue;
+      }
+      let view = views.get(key);
+      if (!view) {
+        view = slimeView(scene);
+        views.set(key, view);
+      }
+      view.draw(slime, time);
+    }
+  }
+  return {
+    reset,
+    draw(world: WorldState, self: Hero, time: number) {
+      drawSlimes(world, self, time);
+      const label = `${self.hp} HP · ${self.xp} XP`;
+      if (stats.textContent !== label) {
+        stats.textContent = label;
+        hp.value = self.hp;
+        fallen.hidden = self.hp !== 0;
+        if (self.hp === 0) {
+          document.querySelector<HTMLDialogElement>("dialog[open]")?.close();
+        }
+      }
+      disable(attack, !(self.hp && self.grounded) || self.swing !== 0);
+      disable(heal, !self.hp || self.hp === MAX_HP || self.healWait > 0);
+      const text = self.healWait ? `${self.healWait}s` : "+ Heal";
+      if (heal.textContent !== text) {
+        heal.textContent = text;
+      }
+    },
+  };
+}

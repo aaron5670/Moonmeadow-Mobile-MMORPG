@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.turbo/
+*.tsbuildinfo
+.env*
+!.env.example
+*.log
+.DS_Store
+.tools/
+.agents/skills/*
+!.agents/skills/rpg-*/
+coverage/
+test-results/
+playwright-report/
+.idea/

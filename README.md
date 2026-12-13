@@ -1,0 +1,60 @@
+# Mobile RPG
+
+Moonmeadow is the first playable multiplayer region in this mobile pixel RPG. The game runs in English on all devices. To play together, open two different browser profiles. A second tab in the same profile takes over the existing guest session.
+
+Your name appears in mint green and other players’ names in pale yellow. Tap your portrait at the top right to change your name, skin tone, hair, outfit and scarf. Tap **Save** to share your look with the room. Your character and last position on solid ground are saved. Keep your browser’s guest cookie, which expires after 90 days. Account recovery is unavailable.
+
+Move with the arrow keys, A/D or the touch controls. Jump with ▲, Space, W or Up. Hold a direction as you jump.
+
+Jump onto the first terrace on either side of spawn to find a pink slime. When **!** appears, jump or move away to dodge. Stand within two tiles and tap **Attack** or press **J**. Three hits defeat a slime. The closest grounded player within two tiles automatically collects its crystal and 10 XP. Slimes return after 18 seconds.
+
+Tap **+ Heal** or press **H** for up to 40 HP every eight seconds. At zero HP you return to spawn after three seconds with full health and keep your items and XP. Health lasts for the session. XP and crystals are saved with your guest.
+
+A full day and night lasts 40 minutes. Watch for drifting pollen in daylight and fireflies after sunset, when lanterns and campfires glow brighter. Look for hares and moths among the trees. Lumi, your moon fox, follows you. Stand still and tap Lumi or press **F** to pet the fox.
+
+Stand near a plant, tree, loose stone or cave crystal. Tap **Gather** and then **Pick up**, or press **E** twice. Anyone nearby can collect the drop. The first player to pick it up gets the material. Tap one of the four material slots or press **1–4** to inspect that stack. Press **I** to open your backpack and **Esc** to close it.
+
+Open **Backpack → Crafting**. Gather one plant fiber for a banner or two for a gathering basket. The basket doubles plant fiber pickups and the stone axe doubles wood pickups. Both work automatically. Craft a campfire from wood and stone or a moon lantern from wood and crystal. Choose **Place here** on grass or an empty cave floor. Step aside to see what you built. Stand on your own item and open your backpack to pack it up.
+
+Walk up to a lantern and tap **Turn off** or **Turn on**. Other players see the change, which persists across restarts. The map spans 512 × 128 tiles. To explore underground, head right from spawn, jump onto the first terrace and follow the path to the glowing pillar at X 4440. Keep moving until you land on the first lower platform. Alternate left and right to descend. Jump diagonally to climb back up.
+
+## Lokaal starten
+
+Gebruik Node 24.22.3, pnpm 11.5.1 en Git. Stel eerst de [PostgreSQL-verbinding](docs/vps.md#lokale-postgresql-verbinding) in. De skillinstaller gebruikt Bash en symlinks.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm skills:setup
+pnpm dev
+```
+
+Open [localhost:5173](http://localhost:5173). De [healthcheck](http://127.0.0.1:2567/health) hoort HTTP 200 te geven. De server luistert standaard alleen lokaal. De publieke sprites staan in de repository. Voor spelen en bouwen kun je de skillinstallatie overslaan.
+
+| Commando              | Doel                                                                                 |
+| --------------------- | ------------------------------------------------------------------------------------ |
+| pnpm dev              | Start Vite, Colyseus en de TypeScript-watcher voor het protocol                      |
+| pnpm generate:assets  | Maak de sprites en tileset opnieuw met lokale PXL-code                               |
+| pnpm check / pnpm fix | Controleer of corrigeer met Ultracite en Biome                                       |
+| pnpm typecheck        | Controleer alle workspaces, scripts en browsertests                                  |
+| pnpm test             | Start een tijdelijke server met drie echte SDK-clients                               |
+| pnpm build            | Compileer het protocol, de server en de webclient                                    |
+| pnpm knip             | Zoek ongebruikte code, ontbrekende en onnodige dependencies, ook in productiemodus   |
+| pnpm verify           | Draai alle bovenstaande kwaliteitscontroles en builds zonder bestanden te corrigeren |
+| pnpm test:e2e         | Test de gebouwde server en Vite-client in Chromium op poorten 2579 en 4179           |
+| pnpm start            | Start de gebouwde Node-server                                                        |
+
+Installeer voor de browsertest eenmalig Chromium met `pnpm exec playwright install chromium --only-shell`.
+
+## Een andere wereld
+
+Dezelfde serverseed geeft na een herstart dezelfde basiskaart. Start bijvoorbeeld met `WORLD_SEED=dennenbos pnpm dev` om een andere kaart te verkennen. De standaardseed is `maanweide-1`. Iedere speler krijgt de kaart van de server. Loop en spring naar links of rechts om de 2.048 pixels brede wereld te verkennen.
+
+## Verder bouwen
+
+- [AGENTS.md](AGENTS.md) is de centrale werkwijze voor Codex, Cursor en Hermes.
+- [Prompts en agentinstellingen](docs/prompts.md) bevatten kant-en-klare opdrachten.
+- [Architectuur](docs/architecture.md) beschrijft de pakketten, grenzen en vervolgstappen richting MMO.
+- [VPS](docs/vps.md) beschrijft een eerste installatie op Linux met systemd en Caddy.
+- [CI](.github/workflows/verify.yml) controleert wijzigingen en de reproduceerbaarheid van de sprites.
+
+Elke room ondersteunt maximaal 32 verbindingen. Rooms in hetzelfde proces gebruiken één opgeslagen wereld en delen de lantaarnstand. Spelers zien alleen deelnemers in hun eigen room.
