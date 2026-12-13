@@ -27,7 +27,10 @@ import {
   READY,
   ROOM,
   STREAM,
+  shops,
   TILE,
+  TRADE,
+  TRADED,
   WORK,
   WORKED,
   WORLD_WIDTH,
@@ -312,6 +315,16 @@ test("two clients see only server-authoritative movement and departure", {
   await until(() => first.state.foeHp === 2 && second.state.foeHp === 2);
   assert.equal(bags[1]?.shell, undefined);
   assert.equal(first.state.stage, 0);
+  const trades: string[] = [];
+  first.onMessage<string>(TRADED, (message) => trades.push(message));
+  first.send(TRADE, { action: "buy", item: "wood", gold: 50 });
+  await until(() => trades.length === 1);
+  assert.ok(trades[0]);
+  first.send(TRADE, { action: "enter", id: "mira" });
+  await until(() => observed()?.x === shops.mira.x - 28);
+  assert.equal(observed()?.y, DEPTH);
+  assert.equal("gold" in (observed() ?? {}), false);
+  assert.equal(bags[1]?.gold, undefined);
   await first.leave();
   await until(() => second.state.players.size === 1);
   assert.equal(second.state.players.has(first.sessionId), false);

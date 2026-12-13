@@ -67,6 +67,8 @@ function spawn(x: number) {
       hp: 100,
       xp: 0,
       laureate: false,
+      edge: 0,
+      lining: 0,
       swing: 0,
       healWait: 0,
       x,

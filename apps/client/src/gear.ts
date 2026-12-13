@@ -142,7 +142,7 @@ export function equipment(
     rank.textContent = `Level ${level} · ${hero.xp}${level < 10 ? `/${next}` : ""} XP · ${free} pt${free === 1 ? "" : "s"}`;
     progress.max = next - threshold(level);
     progress.value = level === 10 ? progress.max : hero.xp - threshold(level);
-    stats.textContent = `${damage(hero)} ATK   ·   ${defense(hero.armor)} DEF   ·   ${maxHealth(hero)} max HP`;
+    stats.textContent = `${damage(hero)} ATK   ·   ${defense(hero.armor, hero.lining)} DEF   ·   ${maxHealth(hero)} max HP`;
     strength.disabled = free < 1;
     vitality.disabled = free < 1;
     strength.textContent = `Strength ${hero.strength} +`;
@@ -171,7 +171,7 @@ export function equipment(
     },
     sync(hero: Hero) {
       player = hero;
-      const key = `${hero.xp}:${hero.strength}:${hero.vitality}:${hero.weapon}:${hero.armor}`;
+      const key = `${hero.xp}:${hero.strength}:${hero.vitality}:${hero.weapon}:${hero.armor}:${hero.edge}:${hero.lining}`;
       if (last !== key) {
         last = key;
         draw(hero);

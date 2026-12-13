@@ -22,6 +22,21 @@ Open **Backpack → Crafting**. Gather one plant fiber for a banner or two for a
 
 Walk up to a lantern and tap **Turn off** or **Turn on**. Other players see the change, which persists across restarts. The map spans 512 × 128 tiles. To explore underground, head right from spawn, jump onto the first terrace and follow the path to the glowing pillar at X 4440. Keep moving until you land on the first lower platform. Alternate left and right to descend. Jump diagonally to climb back up.
 
+## Village shops
+
+Gather and pick up plant fiber near X 4104. Tap Mira or press **T**, choose **Enter Moon Market** and tap the shop button or press **B**. Sell the fiber for 3 gold. Walk around inside, then choose **Leave** or press **X** with the shop menu closed. You return to your original position. Use **Q** to choose a nearby villager if several are close.
+
+| Villager | Shop                                  | Offers                              | Preferred gift |
+| -------- | ------------------------------------- | ----------------------------------- | -------------- |
+| Mira     | Moon Market                           | Fiber, wood, stone and crystals     | Fiber          |
+| Bram     | Ember Forge                           | Wood, stone and equipment upgrades  | Stone          |
+| Elara    | Dew Apothecary, inside Crystal Hollow | Fiber, crystals and healing potions | Fiber          |
+
+The Backpack shows your saved gold and potions. Each trade moves one item. Give a villager three gifts to become close friends and save 1 gold on each purchase or upgrade there. Selling prices stay fixed.
+
+- Equip a sword or armor before visiting Bram. Each of three permanent ranks adds 1 ATK to all equipped swords or 2 DEF to all equipped armor. The two tracks cost 12, 24 and 36 gold each before discounts.
+- Buy a potion for 4 gold. When hurt, tap the bottle or press **P** to restore up to 55 HP. Potions have a four-second cooldown separate from **Heal**.
+
 ## Village quests
 
 Open **Journal** (book icon on small screens, **Q** on keyboard). Tap a villager or press **T** near them to talk. Accept a quest, check progress in the journal and return to the same villager when the marker changes to **?**.

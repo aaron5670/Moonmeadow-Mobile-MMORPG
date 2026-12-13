@@ -27,8 +27,12 @@ import {
   ROWS,
   SAVING,
   STREAM,
+  shopAt,
+  shops,
   standingTile,
   TILE,
+  TRADE,
+  TRADED,
   TREASURE,
   villagers,
   WORK,
@@ -42,9 +46,11 @@ import { Avatar } from "./avatar";
 import { combatHud, loadCombat } from "./combat";
 import { controls } from "./controls";
 import { hollowView } from "./hollow";
+import { loadShops } from "./interiors";
 import { inventoryHud } from "./inventory";
 import { Landscape } from "./landscape";
 import { livingWorld } from "./life";
+import { marketHud } from "./market";
 import { questHud } from "./quests";
 import { scenery } from "./scenery";
 import { showIcon, wardrobe } from "./wardrobe";
@@ -105,11 +111,13 @@ class MeadowScene extends Phaser.Scene {
   private life?: ReturnType<typeof livingWorld>;
   private background?: ReturnType<typeof scenery>;
   private terrain?: Landscape;
+  private market?: ReturnType<typeof marketHud>;
   private quests?: ReturnType<typeof questHud>;
   private hollow?: ReturnType<typeof hollowView>;
   private focus: number | undefined;
   preload() {
     loadCombat(this);
+    loadShops(this);
     for (const id of villagers) {
       this.load.image(id, `/assets/${id}.png`);
     }
@@ -139,8 +147,14 @@ class MeadowScene extends Phaser.Scene {
       (action) => this.room?.send(action, true),
       this.lifetime.signal
     );
+    this.market = marketHud(
+      this,
+      (deal) => this.room?.send(TRADE, deal),
+      this.lifetime.signal
+    );
     this.quests = questHud(
       this,
+      this.market.enter,
       (intent) => this.room?.send(QUEST, intent),
       this.lifetime.signal
     );
@@ -224,6 +238,7 @@ class MeadowScene extends Phaser.Scene {
       }
     );
     room.onMessage<string>(DRESSED, reply);
+    room.onMessage<string>(TRADED, (error) => this.market?.reply(error));
     room.onMessage<JournalUpdate>(JOURNAL, (update) =>
       this.quests?.sync(update)
     );
@@ -231,6 +246,7 @@ class MeadowScene extends Phaser.Scene {
       this.inventory.items(items);
       this.hollow?.items(items);
       this.quests?.items(items);
+      this.market?.items(items);
     });
     room.onMessage<unknown>(TREASURE, (item) => this.hollow?.prize(item));
     room.onMessage<string>(WORKED, (message) => this.inventory.reply(message));
@@ -267,6 +283,7 @@ class MeadowScene extends Phaser.Scene {
       this.room = undefined;
       this.hollow?.reset();
       this.quests?.reset();
+      this.market?.reset();
       this.combat?.reset();
       this.inventory.target(undefined);
       this.inventory.reply("No connection.");
@@ -282,6 +299,7 @@ class MeadowScene extends Phaser.Scene {
       this.room = undefined;
       this.hollow?.reset();
       this.quests?.reset();
+      this.market?.reset();
       this.combat?.reset();
       this.inventory.target(undefined);
       this.inventory.reply("No connection.");
@@ -326,7 +344,8 @@ class MeadowScene extends Phaser.Scene {
     }
     const height = camera.height / zoom;
     const target = player.y - height * 0.115;
-    const underground = inside(player);
+    const interior = shopAt(player);
+    const underground = inside(player) || interior;
     if (this.focus === undefined || Math.abs(this.focus - target) > 400) {
       this.focus = target;
       camera.setBounds(
@@ -339,8 +358,11 @@ class MeadowScene extends Phaser.Scene {
     if (player.grounded || Math.abs(this.focus - target) > height * 0.21) {
       this.focus += (target - this.focus) * 0.22;
     }
-    camera.centerOn(player.x, Math.round(this.focus));
     const width = camera.width / zoom;
+    camera.centerOn(
+      interior && width >= 160 ? shops[interior].x : player.x,
+      Math.round(this.focus)
+    );
     const x = Math.round(
       Math.max(width / 2, Math.min(WORLD_WIDTH - width / 2, player.x))
     );
@@ -404,13 +426,16 @@ class MeadowScene extends Phaser.Scene {
         this.targetX = self.x;
         this.targetY = self.y;
         this.targetGrounded = self.grounded;
-        this.inventory.target(this.terrain?.target(self));
+        this.inventory.target(
+          shopAt(self) ? undefined : this.terrain?.target(self)
+        );
       }
       this.lighting(room.state, nearLamp(self));
       this.follow(self, room.state, time);
       this.combat?.draw(room.state, self, time);
       this.hollow?.draw(room.state, self, time);
       this.quests?.draw(self, time, this.placed);
+      this.market?.draw(self, time);
       this.avatar(room.sessionId, true).sync(self, camera, this.placed);
     }
     players.forEach((player, id) => {

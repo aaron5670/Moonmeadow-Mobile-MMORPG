@@ -12,6 +12,7 @@ import {
   guides,
   landmarks,
   nearby,
+  shops,
   villagers,
 } from "@rpg/protocol";
 import type Phaser from "phaser";
@@ -77,7 +78,7 @@ function resident(scene: Phaser.Scene, id: Villager, talk: () => void) {
   const { x, y, name } = guides[id];
   const sprite = scene.add.image(x, y, id).setOrigin(0.5, 1).setDepth(0.95);
   const label = scene.add
-    .text(x, y - 34, "", {
+    .text(x, y - 49, "", {
       fontFamily: "monospace",
       fontSize: "13px",
       fontStyle: "bold",
@@ -88,7 +89,7 @@ function resident(scene: Phaser.Scene, id: Villager, talk: () => void) {
     .setDepth(2.8);
   const bounds = { x, y: label.y, width: 0 };
   scene.add
-    .zone(x, y - 19, 25, 48)
+    .zone(x, y - 27, 24, 58)
     .setDepth(2.8)
     .setInteractive({ useHandCursor: true })
     .on("pointerup", talk);
@@ -144,6 +145,7 @@ function stones(scene: Phaser.Scene) {
 
 export function questHud(
   scene: Phaser.Scene,
+  enter: (id: Villager) => void,
   send: (intent: QuestIntent) => void,
   signal: AbortSignal
 ) {
@@ -254,6 +256,15 @@ export function questHud(
       dialog.append(textNode("p", error));
     }
     if (selected) {
+      const id = selected;
+      if (canTalk(id)) {
+        const visit = button(`Enter ${shops[id].title}`, () => {
+          close();
+          enter(id);
+        });
+        visit.className = "visit";
+        dialog.append(visit);
+      }
       dialog.append(
         card(selected, true),
         button("All quests", () => open())

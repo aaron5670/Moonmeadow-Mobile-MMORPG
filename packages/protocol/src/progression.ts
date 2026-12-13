@@ -51,22 +51,28 @@ export function points(hero: {
 export function maxHealth(hero: { vitality: number }) {
   return 100 + 15 * hero.vitality;
 }
-export function damage(hero: { weapon: string; strength: number }) {
+export function damage(hero: {
+  weapon: string;
+  strength: number;
+  edge?: number;
+}) {
+  const bonus = hero.weapon ? (hero.edge ?? 0) : 0;
   if (hero.weapon === "thorn") {
-    return 8 + hero.strength;
+    return 8 + hero.strength + bonus;
   }
   const basic = hero.weapon === "oak" ? 2 : 1;
   const base = hero.weapon === "lunar" ? 5 : basic;
-  return base + hero.strength;
+  return base + hero.strength + bonus;
 }
-export function defense(armor: string) {
+export function defense(armor: string, lining = 0) {
+  const bonus = lining * 2;
   if (armor === "shell") {
-    return 16;
+    return 16 + bonus;
   }
   if (armor === "scale") {
-    return 12;
+    return 12 + bonus;
   }
-  return armor === "woven" ? 5 : 0;
+  return armor === "woven" ? 5 + bonus : 0;
 }
 export const ELITE_HP = 12;
 export const ELITE_XP = 30;

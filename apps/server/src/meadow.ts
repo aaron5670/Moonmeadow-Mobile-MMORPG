@@ -34,7 +34,10 @@ import {
   standingTile,
   starter,
   TILE,
+  TRADE,
+  TRADED,
   TREASURE,
+  tradeIntent,
   WORK,
   WORKED,
   World,
@@ -46,13 +49,14 @@ import { combat, fighter, hurt } from "./combat.ts";
 import { gathering } from "./gathering.ts";
 import { barrier, carve, travel } from "./hollow.ts";
 import { dayTick, followFox, habitats } from "./life.ts";
+import { applyPurchase, doorway, exchange } from "./market.ts";
 import type { Body } from "./physics.ts";
 import { advance, jump } from "./physics.ts";
 import { train } from "./progression.ts";
 import { adventures } from "./quests.ts";
 import type { Runtime } from "./runtime.ts";
 import { checkpoint, safe } from "./saves.ts";
-import type { Store } from "./storage.ts";
+import type { Point, Store } from "./storage.ts";
 import { Subscription } from "./subscription.ts";
 import { colliders, generate, worldSeed } from "./terrain.ts";
 import { workshop } from "./workshop.ts";
@@ -72,7 +76,10 @@ interface Actor extends Body {
   nextGate: number;
   nextGather: number;
   nextPickup: number;
+  nextPotion: number;
+  nextTrade: number;
   nextWork: Record<Work["action"], number>;
+  outside: Point | undefined;
   quests: ReturnType<typeof adventures>;
   retire: () => Promise<void>;
   save: ReturnType<typeof checkpoint> | undefined;
@@ -121,6 +128,7 @@ export class Meadow extends Room<{ state: WorldState }> {
   }
   override onCreate() {
     habitats(this.state, this.terrain);
+    this.onMessage(TRADE, (client, raw: unknown) => this.trade(client, raw));
     this.onMessage(QUEST, (client, raw: unknown) => {
       const body = this.bodies.get(client.sessionId);
       if (body?.connected) {
@@ -219,7 +227,12 @@ export class Meadow extends Room<{ state: WorldState }> {
       animate(body, previousX, this.clock.elapsedTime);
       followFox(body.player, this.terrain, dt, previousX);
       body.player.happy = this.clock.elapsedTime < body.happyUntil;
-      if (body.save && body.player.grounded && !inside(body.player)) {
+      if (
+        body.save &&
+        body.player.grounded &&
+        !inside(body.player) &&
+        !body.outside
+      ) {
         body.save.latest.x = body.player.x;
         body.save.latest.y = body.player.y;
       }
@@ -249,6 +262,69 @@ export class Meadow extends Room<{ state: WorldState }> {
       }
     }
   };
+  private trade(client: Client, raw: unknown) {
+    const body = this.bodies.get(client.sessionId);
+    if (!body?.connected) {
+      return;
+    }
+    const now = this.clock.elapsedTime;
+    const parsed = tradeIntent.safeParse(raw);
+    if (!parsed.success || body.inventoryTask || now < body.nextTrade) {
+      client.send(TRADED, "Try again in a moment.");
+      return;
+    }
+    const deal = parsed.data;
+    body.nextTrade = now + 200;
+    if (deal.action === "enter" || deal.action === "leave") {
+      client.send(TRADED, doorway(body, deal));
+      return;
+    }
+    if (deal.action !== "drink" && !body.outside) {
+      client.send(TRADED, "Enter through the shop door.");
+      return;
+    }
+    if (deal.action === "drink" && now < body.nextPotion) {
+      client.send(TRADED, "Potion cooling down.");
+      return;
+    }
+    const result = exchange(body.player, body.inventory, deal);
+    if (typeof result === "string") {
+      client.send(TRADED, result);
+      return;
+    }
+    const { account } = body;
+    const save =
+      this.game && account
+        ? this.game.store.workshop.save(account, body.inventory, {
+            bag: result,
+          })
+        : Promise.resolve(!this.game);
+    const reject = () => {
+      if (body.connected) {
+        body.client.send(TRADED, "Trade failed. Please reconnect.");
+      }
+    };
+    body.inventoryTask = save
+      .then((ok) => {
+        if (!ok) {
+          reject();
+          return;
+        }
+        if (deal.action === "drink") {
+          body.nextPotion = this.clock.elapsedTime + 4000;
+        }
+        body.inventory = result;
+        applyPurchase(body.player, result, deal);
+        if (body.connected) {
+          body.client.send(INVENTORY, result);
+          body.client.send(TRADED, "");
+        }
+      })
+      .catch(reject)
+      .finally(() => {
+        body.inventoryTask = undefined;
+      });
+  }
   private explore(client: Client, raw: unknown) {
     const body = this.bodies.get(client.sessionId);
     if (
@@ -356,6 +432,9 @@ export class Meadow extends Room<{ state: WorldState }> {
           : true
       );
     }
+    if (body.outside && (work.action === "place" || work.action === "pack")) {
+      return Promise.resolve("Build outside the shop.");
+    }
     if (inside(body.player) && work.action === "place") {
       return Promise.resolve("Build outside Crystal Hollow.");
     }
@@ -416,7 +495,11 @@ export class Meadow extends Room<{ state: WorldState }> {
   private async gather(client: Client, raw: unknown) {
     const body = this.bodies.get(client.sessionId);
     const now = this.clock.elapsedTime;
-    if (!(body?.connected && body.player.hp) || body.inventoryTask) {
+    if (
+      !(body?.connected && body.player.hp) ||
+      body.inventoryTask ||
+      body.outside
+    ) {
       return;
     }
     const result = gatheringIntent.safeParse(raw);
@@ -572,6 +655,8 @@ export class Meadow extends Room<{ state: WorldState }> {
       hp: maxHealth(account?.profile ?? starter),
       xp: account?.xp ?? 0,
       laureate: false,
+      edge: account?.inventory.edge ?? 0,
+      lining: account?.inventory.lining ?? 0,
       swing: 0,
       healWait: 0,
       grounded: true,
@@ -610,6 +695,9 @@ export class Meadow extends Room<{ state: WorldState }> {
       editing: false,
       stride: 0,
       nextEdit: 0,
+      nextTrade: 0,
+      nextPotion: 0,
+      outside: undefined,
       happyUntil: 0,
       vy: 0,
       axis: 0,

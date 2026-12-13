@@ -266,7 +266,10 @@ export function hurt(
     return;
   }
   timers.immune = now + 900;
-  hero.hp = Math.max(0, hero.hp - Math.max(1, power - defense(hero.armor)));
+  hero.hp = Math.max(
+    0,
+    hero.hp - Math.max(1, power - defense(hero.armor, hero.lining))
+  );
   if (!hero.hp) {
     hero.swing = 0;
     timers.hitAt = 0;

@@ -10,6 +10,7 @@
     <title>Moonmeadow · Mobile RPG</title>
     <link href="/src/style.css" rel="stylesheet">
     <link href="/src/quests.css" rel="stylesheet">
+    <link href="/src/market.css" rel="stylesheet">
   </head>
   <body>
     <main aria-label="Moonmeadow" id="game"></main>
@@ -54,10 +55,29 @@
     >
       <span>Journal</span>
     </button>
+    <button hidden id="shop" title="Shop (B)" type="button"></button>
+    <button hidden id="leave-shop" title="Leave shop (X)" type="button">
+      Leave
+    </button>
+    <button
+      aria-label="Drink potion"
+      hidden
+      id="drink"
+      title="Drink potion (P)"
+      type="button"
+    ></button>
+    <div id="trade-error" role="status"></div>
+    <dialog aria-label="Shop" id="market">
+      <div id="wares"></div>
+      <div id="receipt" role="status"></div>
+    </dialog>
     <dialog aria-label="Quests" id="quests"></dialog>
     <dialog aria-labelledby="inventory-title" id="inventory">
       <div class="topline">
-        <h1 id="inventory-title">Backpack</h1>
+        <div>
+          <h1 id="inventory-title">Backpack</h1>
+          <small id="wallet"></small>
+        </div>
         <button aria-label="Close" type="button">×</button>
       </div>
       <div id="bag-pages">

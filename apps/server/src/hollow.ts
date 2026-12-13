@@ -8,6 +8,7 @@ import {
   inside,
   ROOMS,
   radius,
+  shops,
   TILE,
   WORLD_WIDTH,
 } from "@rpg/protocol";
@@ -21,6 +22,10 @@ export function carve(level: { tiles: string; props: string }) {
   for (let row = 120; row < DEPTH / TILE; row += 1) {
     const start = row * COLUMNS + 240;
     tiles.fill("c", start, start + 32);
+    for (const shop of Object.values(shops)) {
+      const center = row * COLUMNS + shop.x / TILE;
+      tiles.fill("c", center - 5, center + 5);
+    }
   }
   return { ...level, tiles: tiles.join("") };
 }

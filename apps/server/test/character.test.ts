@@ -40,6 +40,8 @@ test("animation follows server displacement, velocity, blocked steps and idle ti
     hp: 100,
     xp: 0,
     laureate: false,
+    edge: 0,
+    lining: 0,
     swing: 0,
     healWait: 0,
     grounded: true,

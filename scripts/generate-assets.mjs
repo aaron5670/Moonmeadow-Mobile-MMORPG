@@ -13,6 +13,7 @@ for (const source of [
   "gear",
   "hollow",
   "villagers",
+  "village",
 ]) {
   execFileSync(
     process.execPath,
@@ -30,6 +31,10 @@ mkdirSync("apps/client/public/assets", { recursive: true });
 for (const name of [
   "scout",
   "guest",
+  "market",
+  "forge",
+  "clinic",
+  "potion",
   "mira",
   "bram",
   "elara",
@@ -57,6 +62,19 @@ for (const name of [
 // Render only transparent effects, without the PixelFX demo actor.
 const fx = ".tools/pixelfx";
 for (const [id, palette] of /** @type {const} */ ([
+  [
+    "pickups/coin-spin",
+    [
+      "#21142b",
+      "#55243b",
+      "#8e3f36",
+      "#ce6b38",
+      "#fda747",
+      "#ffdb69",
+      "#fff9bd",
+      "#ffffff",
+    ],
+  ],
   [
     "ui/quest-complete",
     [

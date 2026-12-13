@@ -213,6 +213,23 @@ test("isolated PostgreSQL guest, stale writer protection and world recovery", {
       const questSave = await restored.claim(id);
       assert.deepEqual(questSave.journal, done);
       assert.equal(questSave.xp, 160);
+      const purchase = {
+        bag: { ...questSave.inventory, gold: 7, potion: 2, lining: 1, bram: 3 },
+      };
+      assert.equal(
+        await restored.workshop.save(questSave, questSave.inventory, purchase),
+        true
+      );
+      assert.equal(
+        await restored.workshop.save(questSave, questSave.inventory, purchase),
+        false
+      );
+      const shopper = await restored.claim(id);
+      assert.deepEqual(shopper.inventory, purchase.bag);
+      assert.equal(
+        await restored.workshop.save(questSave, shopper.inventory, { bag: {} }),
+        false
+      );
       assert.equal(next.look.name, "Nova");
       assert.deepEqual(next.position, { x: 4104, y: 384 });
       assert.equal(

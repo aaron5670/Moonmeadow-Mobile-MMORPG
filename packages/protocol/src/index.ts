@@ -2,13 +2,15 @@ import type { SchemaType } from "@colyseus/schema";
 import { schema, t } from "@colyseus/schema";
 import { z } from "zod";
 import type { RELICS } from "./hollow.ts";
+import type { extras } from "./market.ts";
 import type { INGREDIENTS } from "./progression.ts";
 import { GEAR, trainIntent } from "./progression.ts";
 
 export * from "./hollow.ts";
+export * from "./market.ts";
 export * from "./progression.ts";
 export * from "./quests.ts";
-export const ROOM = "meadow_v13";
+export const ROOM = "meadow_v14";
 export const TILE = 16;
 export const COLUMNS = 512;
 export const ROWS = 128;
@@ -80,6 +82,8 @@ export const Player = schema(
     hp: t.uint8(),
     xp: t.uint32(),
     laureate: t.boolean(),
+    edge: t.uint8(),
+    lining: t.uint8(),
     swing: t.int8(),
     healWait: t.uint8(),
     weapon: t.string(),
@@ -103,7 +107,10 @@ export const PRODUCTS = ["basket", "axe", ...BUILDINGS, ...GEAR] as const;
 export type Product = (typeof PRODUCTS)[number];
 export type Inventory = Partial<
   Record<
-    (typeof INGREDIENTS)[number] | Product | (typeof RELICS)[number],
+    | (typeof INGREDIENTS)[number]
+    | Product
+    | (typeof RELICS)[number]
+    | (typeof extras)[number],
     number
   >
 >;
