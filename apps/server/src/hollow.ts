@@ -6,6 +6,7 @@ import {
   ENTRY,
   FLOOR,
   inside,
+  MELEE_REACH,
   ROOMS,
   radius,
   shops,
@@ -71,10 +72,12 @@ export function hollow(state: WorldState) {
       !(foe && hero.hp && hero.grounded) ||
       hero.y !== DEPTH ||
       hero.swing !== 1 ||
-      Math.abs(hero.x - foe.x) > 32
+      Math.abs(hero.x - foe.x) > MELEE_REACH
     ) {
       return;
     }
+    hero.impactX = foe.x;
+    hero.impactY = DEPTH;
     state.foeHp = Math.max(0, state.foeHp - power);
     if (!state.foeHp) {
       stage(state.stage + 1);

@@ -1,6 +1,8 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
+import { enter } from "./enter.js";
 
+const dashLanding = /^X 39(?:3[6-9]|4[0-7])$/u;
 const pickFruit = /^Pick /u;
 const destinations = {
   meadow: ["Moonmeadow", 4104],
@@ -25,17 +27,19 @@ test("two browsers join, move by keyboard and touch, then leave", async ({
 }, info) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto("/");
+  await enter(page);
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page).toHaveTitle("Moonmeadow · Mobile RPG");
   await expect(page.locator("canvas")).toBeVisible();
-  await expect(page.locator("output")).toHaveText("1 online");
+  await expect(page.locator("output")).toHaveText("1 online", {
+    timeout: 20_000,
+  });
   const other = await browser.newPage({
     locale: "nl-NL",
     hasTouch: true,
     viewport: { width: 390, height: 844 },
   });
-  await other.goto("/");
+  await enter(other);
   await expect(other.locator("html")).toHaveAttribute("lang", "en");
   await expect(page.locator("output")).toHaveText("2 online");
   await expect(other.locator("output")).toHaveText("2 online");
@@ -100,7 +104,9 @@ test("two browsers join, move by keyboard and touch, then leave", async ({
   await page.locator("#lamp").tap();
   await expect(other.locator("#lamp")).toHaveText("Turn on");
   await other.close();
-  await expect(page.locator("output")).toHaveText("1 online");
+  await expect(page.locator("output")).toHaveText("1 online", {
+    timeout: 20_000,
+  });
   expect(errors).toEqual([]);
 });
 
@@ -109,7 +115,7 @@ test("descend the first shaft, stream underground and rotate the phone", async (
 }, info) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto("/");
+  await enter(page);
   const hud = page.locator("#position");
   await expect(hud).toHaveAttribute("data-y", "384");
   await page.keyboard.down("ArrowRight");
@@ -142,17 +148,20 @@ test("descend the first shaft, stream underground and rotate the phone", async (
   expect(errors).toEqual([]);
 });
 
-test("customize a scout by touch, save, reopen and cancel", async ({
+test("customize only during guest setup and continue", async ({
   page,
 }, info) => {
-  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  await expect(page.locator("output")).toHaveText("1 online");
-  const edit = page.getByRole("button", { name: "Customize character" });
-  await edit.tap();
-  const field = page.getByLabel("Name");
+  await expect(page.locator("#guest")).toBeVisible();
+  await page.screenshot({ path: info.outputPath("title-wide.png") });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: info.outputPath("title.png") });
+  await page.locator("#guest").tap();
+  const field = page
+    .getByLabel("Username", { exact: true })
+    .filter({ visible: true });
   await field.fill("1");
-  await page.getByRole("button", { name: "Save" }).tap();
+  await page.getByRole("button", { name: "Start" }).tap();
   await expect(page.locator("#feedback")).toContainText("Start with a letter.");
   await field.fill("Luna");
   await expect(page.locator("#feedback")).toBeEmpty();
@@ -167,35 +176,33 @@ test("customize a scout by touch, save, reopen and cancel", async ({
     .getByRole("button", { name: "Amber" })
     .tap();
   await page.screenshot({ path: info.outputPath("wardrobe.png") });
-  await page.getByRole("button", { name: "Save" }).tap();
-  await expect(page.getByRole("dialog")).toBeHidden();
-  await page.screenshot({ path: info.outputPath("luna.png") });
-  await page.setViewportSize({ width: 844, height: 390 });
-  await edit.tap();
-  await expect(field).toHaveValue("Luna");
-  await expect(page.getByRole("button", { name: "Braid" })).toHaveAttribute(
-    "aria-pressed",
-    "true"
-  );
-  await page.screenshot({ path: info.outputPath("outfit.png") });
-  await field.fill("Willow");
-  await page.getByRole("button", { name: "Close" }).tap();
-  await edit.tap();
-  await expect(field).toHaveValue("Luna");
+  await page.getByRole("button", { name: "Start" }).tap();
+  await expect(page.locator("#status")).toHaveText("1 online", {
+    timeout: 20_000,
+  });
+  await expect(
+    page.getByRole("button", { name: "Customize character" })
+  ).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator("#welcome")).toHaveText("Welcome back, Luna");
+  await page.locator("#continue").tap();
+  await expect(page.locator("#status")).toHaveText("1 online", {
+    timeout: 20_000,
+  });
 });
 
 test("share a drop and inspect the private stack by touch and keyboard", async ({
   page,
   browser,
 }, info) => {
-  await page.goto("/");
+  await enter(page);
   const gather = page.locator("#gather");
   await expect(gather).toHaveText("Gather plant fiber");
   const other = await browser.newPage({
     hasTouch: true,
     viewport: { width: 390, height: 844 },
   });
-  await other.goto("/");
+  await enter(other);
   await expect(other.locator("output")).toHaveText("2 online");
   await page.keyboard.press("e");
   await expect(other.locator("#gather")).toHaveText("Pick up plant fiber");
@@ -236,7 +243,7 @@ test("fight a meadow slime with touch and keyboard", async ({ page }, info) => {
   // This journey also visits two separate shops, sells loot and upgrades the sword.
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await enter(page);
   const stats = page.locator("#stats");
   const attack = page.locator("#attack");
   await expect(stats).toHaveText("100 HP · 0 XP");
@@ -324,7 +331,7 @@ test("craft, equip and remove a woven vest by touch", async ({
   page,
 }, info) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await enter(page);
   const gather = page.locator("#gather");
   await expect(gather).toHaveText("Gather plant fiber");
   await gather.tap();
@@ -356,7 +363,7 @@ test("clear Crystal Hollow, loot both chests and return wearing the relics", asy
   test.setTimeout(65_000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto("/");
+  await enter(page);
   const explore = page.locator("#explore");
   const encounter = page.locator("#encounter");
   const attack = page.locator("#attack");
@@ -396,8 +403,31 @@ test("clear Crystal Hollow, loot both chests and return wearing the relics", asy
   await page.screenshot({ path: info.outputPath("gate.png") });
   await page.keyboard.press("r");
   await expect(encounter).toContainText("Gloomwing");
-  await move(3948);
-  await strike(3);
+  await page.keyboard.down("ArrowRight");
+  await page.waitForFunction(
+    () =>
+      Number(document.querySelector("#position")?.textContent?.slice(2)) >= 3907
+  );
+  await page.keyboard.up("ArrowRight");
+  await expect(encounter).toContainText("Leave red!");
+  // Under load a delayed key release can carry us into melee range.
+  // Wait out the warning, then step back if necessary before testing the dash.
+  await expect(encounter).not.toContainText("Leave red!");
+  const coordinate = page.locator("#position");
+  if (Number((await coordinate.innerText()).slice(2)) >= 3936) {
+    await page.keyboard.press("ArrowLeft", { delay: 300 });
+  }
+  await expect(encounter).toContainText("Gloomwing · 3/3 · Moonstep!");
+  const start = Number((await coordinate.innerText()).slice(2));
+  expect(start).toBeLessThan(3936);
+  await attack.tap();
+  await expect(encounter).toContainText("Gloomwing · 2/3");
+  await expect(coordinate).toHaveText(dashLanding);
+  const distance = Number((await coordinate.innerText()).slice(2)) - start;
+  expect(distance).toBeGreaterThan(0);
+  expect(distance).toBeLessThanOrEqual(32);
+  await page.screenshot({ path: info.outputPath("moonstep.png") });
+  await strike(2);
   await expect(encounter).toContainText("Shardback");
   await page.keyboard.down("ArrowRight");
   await page.waitForFunction(
@@ -455,7 +485,7 @@ test("quest journal tracks the meadow survey and awards Mira's seal", async ({
   page,
 }, info) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await enter(page);
   const journal = page.locator("#journal");
   const dialog = page.locator("#quests");
   const tap = (name: string) => dialog.getByRole("button", { name }).tap();
@@ -511,7 +541,7 @@ test("village shops trade, remember a gift and return to the same door", async (
   page,
 }, info) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await enter(page);
   const gather = page.locator("#gather");
   test.setTimeout(75_000);
   const shop = page.locator("#shop");
@@ -617,7 +647,7 @@ test("farm a plot, furnish it, cook soup and sell the remaining carrot", async (
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await enter(page);
   const gather = page.locator("#gather");
   const map = page.locator("#travel");
   const dialog = page.locator("#atlas");

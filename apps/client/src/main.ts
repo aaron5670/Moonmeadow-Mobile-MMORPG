@@ -7,8 +7,6 @@ import type {
   WorldState,
 } from "@rpg/protocol";
 import {
-  DRESS,
-  DRESSED,
   FARM,
   FARMED,
   GATHER,
@@ -59,9 +57,10 @@ import { inventoryHud } from "./inventory";
 import { Landscape } from "./landscape";
 import { livingWorld } from "./life";
 import { marketHud } from "./market";
+import { opening } from "./opening";
 import { questHud } from "./quests";
 import { scenery } from "./scenery";
-import { showIcon, wardrobe } from "./wardrobe";
+import { showIcon } from "./wardrobe";
 
 function element(selector: string) {
   const node = document.querySelector(selector);
@@ -83,15 +82,7 @@ const lamp = element("#lamp");
 const endpoint =
   import.meta.env.VITE_SERVER_URL ||
   (import.meta.env.DEV ? `${location.origin}/game` : location.origin);
-async function join() {
-  const response = await fetch(`${endpoint}/guest`, {
-    method: "POST",
-    credentials: "include",
-    signal: AbortSignal.timeout(8000),
-  });
-  if (!response.ok) {
-    throw new Error("Cannot open guest session");
-  }
+function join() {
   return new Client(endpoint).joinOrCreate<WorldState>(ROOM, {}, World);
 }
 
@@ -119,6 +110,7 @@ class MeadowScene extends Phaser.Scene {
   private targetX = Number.NaN;
   private targetY = Number.NaN;
   private targetGrounded = false;
+  private online = -1;
   private retry = 0;
   private connection: undefined | Awaited<ReturnType<typeof join>>;
   private lastSent = 0;
@@ -137,7 +129,6 @@ class MeadowScene extends Phaser.Scene {
   preload() {
     this.audio = gameAudio(this, this.lifetime.signal);
     this.events.once(Phaser.Scenes.Events.DESTROY, () => this.lifetime.abort());
-    displayOptions(this.lifetime.signal);
     loadCombat(this);
     loadFarm(this);
     loadShops(this);
@@ -256,17 +247,6 @@ class MeadowScene extends Phaser.Scene {
       this.targetX = Number.NaN;
       position.setAttribute("data-chunks", update.keep.join(" "));
     });
-    const reply = wardrobe(
-      () => this.room?.state.players.get(room.sessionId),
-      (look) => {
-        if (this.room === room) {
-          room.send(DRESS, look);
-        } else {
-          reply("No connection.");
-        }
-      }
-    );
-    room.onMessage<string>(DRESSED, reply);
     room.onMessage<string>(FARMED, (err) => {
       const action = this.atlas?.farmed(err);
       if (action) {
@@ -327,7 +307,8 @@ class MeadowScene extends Phaser.Scene {
       notice.textContent = "";
       this.room = room;
       this.lastAxis = 0;
-      status.textContent = `${room.state.players.size} online`;
+      // Announce the connection on the first frame with working controls.
+      this.online = -1;
       const self = room.state.players.get(room.sessionId);
       if (self) {
         showIcon(self);
@@ -346,7 +327,6 @@ class MeadowScene extends Phaser.Scene {
       this.inventory.reply("No connection.");
       disconnected("Reconnecting…");
       lamp.setAttribute("hidden", "");
-      reply("Reconnecting…");
     });
     room.onReconnect(() => {
       this.terrain?.clear();
@@ -366,7 +346,7 @@ class MeadowScene extends Phaser.Scene {
       this.terrain?.clear();
       this.focus = undefined;
       lamp.setAttribute("hidden", "");
-      reply("Disconnected");
+
       if (code === REPLACED) {
         disconnected("Playing elsewhere");
         notice.textContent = "Reload to keep playing here.";
@@ -465,9 +445,6 @@ class MeadowScene extends Phaser.Scene {
       camera.setZoom(zoom);
     }
     const { players } = room.state;
-    if (players.size !== this.avatars.size) {
-      status.textContent = `${players.size} online`;
-    }
     for (const [id, image] of this.avatars) {
       if (!players.has(id)) {
         image.destroy();
@@ -496,6 +473,10 @@ class MeadowScene extends Phaser.Scene {
       this.quests?.draw(self, time, this.placed, room.state.skyline);
       this.atlas?.draw(room.state, self, time);
       this.market?.draw(self, time);
+      if (players.size !== this.online) {
+        this.online = players.size;
+        status.textContent = `${players.size} online`;
+      }
       this.avatar(room.sessionId, true).sync(self, camera, this.placed);
     }
     players.forEach((player, id) => {
@@ -515,13 +496,20 @@ class MeadowScene extends Phaser.Scene {
   }
 }
 
-const game = new Phaser.Game({
-  type: Phaser.AUTO,
-  parent: "game",
-  pixelArt: true,
-  roundPixels: true,
-  scale: { mode: Phaser.Scale.RESIZE },
-  scene: MeadowScene,
-});
+// The install prompt can arrive while the player is still on the title screen.
+const displayLifetime = new AbortController();
+displayOptions(displayLifetime.signal);
+import.meta.hot?.dispose(() => displayLifetime.abort());
 
-import.meta.hot?.dispose(() => game.destroy(true));
+opening(endpoint, () => {
+  const game = new Phaser.Game({
+    type: Phaser.AUTO,
+    parent: "game",
+    pixelArt: true,
+    roundPixels: true,
+    scale: { mode: Phaser.Scale.RESIZE },
+    scene: MeadowScene,
+  });
+
+  import.meta.hot?.dispose(() => game.destroy(true));
+});

@@ -3,17 +3,24 @@ import type { Player, WorldState } from "@rpg/protocol";
 import {
   damage as attackPower,
   COLUMNS,
+  CONTACT_MS,
+  DEPTH,
   defense,
   ELITE_HP,
   FLOOR,
   inside,
+  MELEE_REACH,
+  MOONSTEP_MS,
+  MOONSTEP_REACH,
   maxHealth,
+  ROOMS,
   SLIME_HP,
   Slime,
   TILE,
   WORLD_WIDTH,
 } from "@rpg/protocol";
 import { hollow } from "./hollow.ts";
+import { clearRun } from "./physics.ts";
 import type { Terrain } from "./terrain.ts";
 
 type Hero = InstanceType<typeof Player>;
@@ -28,10 +35,33 @@ interface Nest {
   strike: number;
   token: string;
 }
-export function fighter() {
-  return { power: 1, nextAttack: 0, hitAt: 0, healAt: 0, revive: 0, immune: 0 };
+interface Dash {
+  distance: number;
+  nest: Nest | undefined;
+  stage: number;
 }
-type Timers = ReturnType<typeof fighter>;
+
+interface Timers {
+  dash: Dash | undefined;
+  healAt: number;
+  hitAt: number;
+  immune: number;
+  nextAttack: number;
+  power: number;
+  revive: number;
+}
+
+export function fighter(): Timers {
+  return {
+    dash: undefined,
+    power: 1,
+    nextAttack: 0,
+    hitAt: 0,
+    healAt: 0,
+    revive: 0,
+    immune: 0,
+  };
+}
 
 function nests(world: WorldState, terrain: Terrain) {
   const result: Nest[] = [];
@@ -94,12 +124,12 @@ function nearest(world: WorldState, nest: Nest, range: number) {
   return closest;
 }
 
-function target(all: Nest[], hero: Hero) {
-  let best = 33;
+function target(all: Nest[], hero: Hero, range: number) {
+  let best = range;
   let victim: Nest | undefined;
   for (const nest of all) {
     const dx = Math.abs(nest.slime.x - hero.x);
-    if (nest.slime.hp && nest.slime.y === hero.y && dx < best) {
+    if (nest.slime.hp && nest.slime.y === hero.y && dx <= best) {
       best = dx;
       victim = nest;
     }
@@ -146,14 +176,78 @@ export function combat(world: WorldState, terrain: Terrain) {
     if (!(hero.hp && hero.grounded) || now < timers.nextAttack) {
       return;
     }
-    const victim = target(all, hero);
-    const left =
-      !inside(hero) && (victim ? victim.slime.x < hero.x : hero.left);
+    const victim = target(all, hero, MOONSTEP_REACH);
+    const foe =
+      inside(hero) && hero.y === DEPTH ? ROOMS[world.stage] : undefined;
+    const x = foe?.x ?? victim?.slime.x;
+    const left = !inside(hero) && (x === undefined ? hero.left : x < hero.x);
     hero.left = left;
     hero.swing = left ? -1 : 1;
+    hero.attackId = (hero.attackId + 1) % 65_536;
+    hero.impactX = 0;
+    hero.impactY = 0;
+    hero.dashFrom = 0;
     timers.nextAttack = now + 600;
     timers.power = attackPower(hero);
-    timers.hitAt = now + 140;
+    timers.hitAt = now + CONTACT_MS;
+    timers.dash = undefined;
+    if (x === undefined) {
+      return;
+    }
+    const gap = Math.abs(x - hero.x);
+    if (
+      gap > MELEE_REACH &&
+      gap <= MOONSTEP_REACH &&
+      clearRun(hero, x, terrain)
+    ) {
+      hero.dashFrom = hero.x;
+      timers.dash = {
+        stage: world.stage,
+        nest: victim,
+        distance: Math.min(2 * TILE, gap - 21),
+      };
+      timers.hitAt = now + MOONSTEP_MS;
+    }
+  }
+  function strike(hero: Hero, timers: Timers, now: number) {
+    const { dash } = timers;
+    if (dash) {
+      const alive = dash.nest
+        ? dash.nest.slime.hp > 0
+        : world.stage === dash.stage;
+      if (!(hero.grounded && alive)) {
+        // Cancel travel and contact, keeping swing as the cooldown indicator.
+        timers.dash = undefined;
+        timers.hitAt = 0;
+        hero.dashFrom = 0;
+        return false;
+      }
+      // A low pose for 50 ms, 90 ms of travel, then plant before contact.
+      const elapsed = now - timers.hitAt + MOONSTEP_MS;
+      const progress = Math.min(1, Math.max(0, (elapsed - 50) / 90));
+      hero.x = hero.dashFrom + hero.swing * dash.distance * progress;
+    }
+    if (now < timers.hitAt) {
+      return Boolean(dash);
+    }
+    timers.hitAt = 0;
+    timers.dash = undefined;
+    if (inside(hero)) {
+      dungeon.hit(hero, timers.power);
+    } else {
+      const victim = target(all, hero, MELEE_REACH);
+      if (
+        victim &&
+        (!dash || victim === dash.nest) &&
+        hero.grounded &&
+        (victim.slime.x - hero.x) * hero.swing >= 0
+      ) {
+        hero.impactX = victim.slime.x;
+        hero.impactY = victim.slime.y;
+        hit(victim, now, timers.power);
+      }
+    }
+    return Boolean(dash);
   }
   function heal(hero: Hero, timers: Timers, now: number) {
     if (!hero.hp || hero.hp === maxHealth(hero) || now < timers.healAt) {
@@ -165,6 +259,9 @@ export function combat(world: WorldState, terrain: Terrain) {
   }
   function updateHero(hero: Hero, timers: Timers, now: number) {
     hero.healWait = Math.max(0, Math.ceil((timers.healAt - now) / 1000));
+    if (now >= timers.nextAttack && hero.swing) {
+      cancelAttack(hero, timers);
+    }
     if (hero.hp === 0) {
       if (now < timers.revive) {
         return;
@@ -177,21 +274,7 @@ export function combat(world: WorldState, terrain: Terrain) {
       hero.foxY = hero.y;
       timers.immune = now + 2500;
     }
-    if (timers.hitAt > 0 && now >= timers.hitAt) {
-      timers.hitAt = 0;
-      dungeon.hit(hero, timers.power);
-      const victim = target(all, hero);
-      if (
-        victim &&
-        hero.grounded &&
-        (victim.slime.x - hero.x) * hero.swing >= 0
-      ) {
-        hit(victim, now, timers.power);
-      }
-    }
-    if (now >= timers.nextAttack) {
-      hero.swing = 0;
-    }
+    return timers.hitAt > 0 && strike(hero, timers, now);
   }
   function recover(
     nest: Nest,
@@ -254,6 +337,15 @@ export function combat(world: WorldState, terrain: Terrain) {
   return { attack, heal, updateHero, step, dungeon };
 }
 
+export function cancelAttack(hero: Hero, timers: Timers) {
+  hero.swing = 0;
+  hero.dashFrom = 0;
+  hero.impactX = 0;
+  hero.impactY = 0;
+  timers.hitAt = 0;
+  timers.dash = undefined;
+}
+
 export function hurt(
   hero: Hero,
   timers: Timers,
@@ -270,8 +362,9 @@ export function hurt(
     hero.hp - Math.max(1, power - defense(hero.armor, hero.lining, hero.meal))
   );
   if (!hero.hp) {
-    hero.swing = 0;
-    timers.hitAt = 0;
+    if (!hero.impactX) {
+      cancelAttack(hero, timers);
+    }
     timers.revive = now + 3000;
   }
 }

@@ -4,6 +4,22 @@ import Phaser from "phaser";
 
 type Hero = InstanceType<typeof Player>;
 const sheets = {
+  "moon-halo": {
+    frameWidth: 64,
+    frameHeight: 48,
+    end: 12,
+    x: 26,
+    y: 32,
+    scale: 1,
+  },
+  "palm-gust": {
+    frameWidth: 32,
+    frameHeight: 24,
+    end: 7,
+    x: 4,
+    y: 19,
+    scale: 1,
+  },
   "healing-bloom": {
     frameWidth: 124,
     frameHeight: 120,
@@ -73,6 +89,7 @@ export function loadCombat(scene: Phaser.Scene) {
   for (const key of ["wing", "beetle", "bloom", "spire", "chest", "opened"]) {
     scene.load.image(key, `/assets/${key}.png`);
   }
+  scene.load.image("moon-echo", "/assets/moon-echo.png");
   scene.load.image("crown", "/assets/crown.png");
   scene.load.spritesheet("gear", "/assets/gear.png", {
     frameWidth: 16,
@@ -111,7 +128,7 @@ export function flash(
     .setFlipX(left)
     .setDepth(3.2);
   fx.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => fx.destroy());
-  fx.play(key);
+  return fx.play(key);
 }
 
 function slimeView(scene: Phaser.Scene, elite: boolean) {
@@ -131,17 +148,18 @@ function slimeView(scene: Phaser.Scene, elite: boolean) {
       backgroundColor: "#531d48",
     })
     .setOrigin(0.5, 1)
-    .setDepth(2.8);
+    .setDepth(3.6);
   const loot = elite ? "gear" : "materials";
   const frame = elite ? 4 : 3;
   const capacity = elite ? ELITE_HP : SLIME_HP;
   let hp = 0;
+  let recoilUntil = 0;
   let drop = false;
   return {
     draw(slime: InstanceType<typeof Slime>, time: number) {
       const { x, y } = slime;
       if (hp > slime.hp) {
-        flash(scene, "hit-spark", x, y);
+        recoilUntil = time + 155;
       }
       ({ hp } = slime);
       if (drop !== slime.drop) {
@@ -152,17 +170,20 @@ function slimeView(scene: Phaser.Scene, elite: boolean) {
           sprite.setTexture(key);
         }
       }
+      const recoil = slime.hp ? Math.max(0, (recoilUntil - time) / 155) : 0;
       const bounce = Math.max(0, Math.sin(time * 0.009 + x * 0.03));
       const lift = slime.warning ? 0 : Math.round(bounce * 3);
       sprite
         .setVisible(hp > 0 || drop)
         .setPosition(x, y - lift)
         .setScale(
-          size * (slime.warning ? 1.18 : 1),
-          size * (slime.warning ? 0.68 : 1)
+          size * (slime.warning ? 1.18 : 1) * (1 - 0.24 * recoil),
+          size * (slime.warning ? 0.68 : 1) * (1 + 0.32 * recoil)
         );
-      if (slime.warning) {
-        sprite.setTint(0xff_aa_76);
+      if (recoil > 0.67) {
+        sprite.setTint(0xff_f1_ae).setTintMode(Phaser.TintModes.FILL);
+      } else if (slime.warning) {
+        sprite.setTint(0xff_aa_76).setTintMode(Phaser.TintModes.MULTIPLY);
       } else {
         sprite.clearTint();
       }

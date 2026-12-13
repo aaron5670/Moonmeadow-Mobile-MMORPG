@@ -13,7 +13,7 @@ export * from "./hollow.ts";
 export * from "./market.ts";
 export * from "./progression.ts";
 export * from "./quests.ts";
-export const ROOM = "meadow_v15";
+export const ROOM = "meadow_v17";
 export const TILE = 16;
 export const COLUMNS = 512;
 export const ROWS = 128;
@@ -21,6 +21,10 @@ export const WORLD_WIDTH = COLUMNS * TILE;
 export const FLOOR = 24 * TILE;
 export const DAY_MS = 40 * 60 * 1000;
 export const ATTACK = "attack";
+export const MELEE_REACH = TILE * 2;
+export const MOONSTEP_REACH = MELEE_REACH + TILE * 2;
+export const CONTACT_MS = 140;
+export const MOONSTEP_MS = 200;
 export const HEAL = "heal";
 export const SLIME_HP = 3;
 export const SLIME_XP = 10;
@@ -47,7 +51,7 @@ export type Direction = z.infer<typeof direction>;
 
 export const DRESS = "dress";
 export const DRESSED = "dressed";
-export const FRAMES = 12;
+export const FRAMES = 17;
 const dye = z.int().min(0).max(4);
 const style = z.int().min(0).max(2);
 export const appearance = z.strictObject({
@@ -64,6 +68,29 @@ export const appearance = z.strictObject({
   scarf: dye,
 });
 export type Appearance = z.infer<typeof appearance>;
+const password = z
+  .string()
+  .min(12)
+  .max(128)
+  .refine((value) => value.trim().length > 0);
+export const access = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("session") }),
+  z.strictObject({ action: z.literal("guest"), look: appearance }),
+  z.strictObject({ action: z.literal("register"), look: appearance, password }),
+  z.strictObject({
+    action: z.literal("login"),
+    name: appearance.shape.name,
+    password,
+  }),
+  z.strictObject({ action: z.literal("upgrade"), password }),
+  z.strictObject({ action: z.literal("logout") }),
+]);
+export type Access = z.infer<typeof access>;
+export const identity = z.strictObject({
+  name: appearance.shape.name,
+  registered: z.boolean(),
+});
+export type Identity = z.infer<typeof identity>;
 export const Player = schema(
   {
     x: t.number(),
@@ -95,6 +122,10 @@ export const Player = schema(
     armor: t.string(),
     strength: t.uint8(),
     vitality: t.uint8(),
+    attackId: t.uint16(),
+    dashFrom: t.number(),
+    impactX: t.number(),
+    impactY: t.number(),
   },
   "Player"
 );

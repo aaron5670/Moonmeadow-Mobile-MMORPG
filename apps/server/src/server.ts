@@ -9,10 +9,11 @@ import { ROOM } from "@rpg/protocol";
 import { Meadow } from "./meadow.ts";
 import type { Runtime } from "./runtime.ts";
 
-export function createGameServer(game?: Runtime) {
+export function createGameServer(game?: Runtime, preview?: Runtime["auth"]) {
+  const auth = game?.auth ?? preview;
   class Region extends Meadow {
     constructor() {
-      super(game);
+      super(game, preview);
     }
   }
   return defineServer({
@@ -20,7 +21,7 @@ export function createGameServer(game?: Runtime) {
     transport: new WebSocketTransport({
       maxPayload: 4096,
       beforeUpgrade: (_request, context) =>
-        game && !game.auth.trusted(context.headers)
+        auth && !auth.trusted(context.headers)
           ? new Response(null, { status: 403 })
           : undefined,
     }),
@@ -30,8 +31,8 @@ export function createGameServer(game?: Runtime) {
         Promise.resolve({ ok: true })
       ),
       guest: createEndpoint("/guest", { method: "POST" }, (ctx) =>
-        game
-          ? game.auth.start(ctx.request?.headers ?? new Headers())
+        auth
+          ? auth.start(ctx.request?.headers ?? new Headers(), ctx.body)
           : Promise.resolve(new Response(null, { status: 204 }))
       ),
     }),

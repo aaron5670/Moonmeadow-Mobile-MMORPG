@@ -65,6 +65,7 @@ export async function initialize(sql: ISql, schema = "moonfall") {
  updated_at timestamptz not null default now())`;
   await sql`alter table ${guests} add column if not exists profile jsonb`;
   await sql`alter table ${guests} add column if not exists journal jsonb`;
+  await sql`alter table ${guests} add column if not exists password_hash text`;
   await initializeHarvest(sql, schema);
   await sql`create table if not exists ${sql(`${schema}.rewards`)} (
     token uuid primary key, guest_id uuid not null references ${guests}(id), xp integer not null check(xp>0))`;
@@ -142,14 +143,43 @@ export async function storage(sql: Sql | TransactionSql, schema = "moonfall") {
         row && z.object({ quantity: z.int().positive() }).parse(row).quantity
       );
     },
-    async issue(hash: string) {
-      await sql`insert into ${guests}(session_hash,expires_at,world_id)
- values(${hash},now()+interval '90 days','maanweide')`;
+    async issue(hash: string, look: Appearance, password: string | null) {
+      const result =
+        await sql`insert into ${guests}(session_hash,expires_at,world_id,look,name_key,password_hash)
+      values(${hash},now()+interval '90 days','maanweide',${sql.json({ ...look })},${look.name.toLowerCase()},${password})
+      on conflict(name_key) do nothing returning id`;
+      return result.length === 1;
     },
-    async identify(hash: string) {
+    async session(hash: string) {
       const [row] =
-        await sql`select id from ${guests} where session_hash=${hash} and expires_at>clock_timestamp()`;
-      return row ? z.object({ id: z.uuid() }).parse(row).id : undefined;
+        await sql`select id,look,password_hash is not null as registered from ${guests} where session_hash=${hash} and expires_at>clock_timestamp() and look is not null`;
+      return row
+        ? z
+            .object({ id: z.uuid(), look: appearance, registered: z.boolean() })
+            .parse(row)
+        : undefined;
+    },
+    async credentials(name: string) {
+      const [row] =
+        await sql`select id,look,password_hash as password from ${guests} where name_key=${name} and password_hash is not null`;
+      return row
+        ? z
+            .object({ id: z.uuid(), look: appearance, password: z.string() })
+            .parse(row)
+        : undefined;
+    },
+    async rotate(id: string, hash: string) {
+      const rows =
+        await sql`update ${guests} set session_hash=${hash},expires_at=now()+interval '90 days',writer=null where id=${id} and password_hash is not null returning id`;
+      return rows.length === 1;
+    },
+    async upgrade(previous: string, hash: string, password: string) {
+      const rows =
+        await sql`update ${guests} set password_hash=${password},session_hash=${hash},expires_at=now()+interval '90 days' where session_hash=${previous} and password_hash is null and expires_at>clock_timestamp() returning id`;
+      return rows.length === 1;
+    },
+    async logout(hash: string) {
+      await sql`update ${guests} set writer=null,expires_at=now() where session_hash=${hash} and password_hash is not null`;
     },
     async claim(id: string) {
       const writer = randomUUID();
@@ -176,23 +206,6 @@ export async function storage(sql: Sql | TransactionSql, schema = "moonfall") {
       const rows =
         await sql`select 1 from ${guests} where id=${id} and writer=${writer} and expires_at>clock_timestamp()`;
       return rows.length === 1;
-    },
-    async dress(id: string, writer: string, look: Appearance) {
-      try {
-        const rows =
-          await sql`update ${guests} set look=${sql.json({ ...look })},name_key=${look.name.toLowerCase()},updated_at=clock_timestamp()
- where id=${id} and writer=${writer} and expires_at>clock_timestamp()`;
-        return rows.count === 1 ? "" : "Session expired.";
-      } catch (error) {
-        if (
-          error instanceof Error &&
-          "code" in error &&
-          error.code === "23505"
-        ) {
-          return "That name is already taken.";
-        }
-        return "Save failed. Try again.";
-      }
     },
     async checkpoint(id: string, writer: string, point: Point) {
       const rows =

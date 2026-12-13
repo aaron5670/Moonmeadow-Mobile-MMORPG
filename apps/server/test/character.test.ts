@@ -45,6 +45,10 @@ test("animation follows server displacement, velocity, blocked steps and idle ti
     meal: "",
     fedUntil: 0,
     swing: 0,
+    attackId: 0,
+    dashFrom: 0,
+    impactX: 0,
+    impactY: 0,
     healWait: 0,
     grounded: true,
   });

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { CHESTS } from "@rpg/protocol";
 import postgres from "postgres";
+import { defaults } from "../src/character.ts";
 import { homesteads } from "../src/farm.ts";
 import { guests } from "../src/guest.ts";
 import { initialize, storage } from "../src/storage.ts";
@@ -29,8 +30,21 @@ test("isolated PostgreSQL guest, stale writer protection and world recovery", {
       const store = await storage(tx, schema);
       const origin = "https://test.invalid";
       const auth = guests(store, origin);
-      assert.equal((await auth.start(new Headers())).status, 403);
-      const response = await auth.start(new Headers({ origin }));
+      assert.equal((await auth.start(new Headers(), {})).status, 403);
+      const look = { ...defaults(0), name: "Nova" };
+      const response = await auth.start(new Headers({ origin }), {
+        action: "guest",
+        look,
+      });
+      assert.equal(
+        (
+          await auth.start(new Headers({ origin }), {
+            action: "guest",
+            look: { ...look, name: "nOVA" },
+          })
+        ).status,
+        409
+      );
       const cookie = response.headers.get("set-cookie");
       assert.ok(
         cookie?.includes("Secure") &&
@@ -50,12 +64,14 @@ test("isolated PostgreSQL guest, stale writer protection and world recovery", {
         undefined
       );
       assert.equal(
-        (await auth.start(headers)).headers.has("set-cookie"),
+        (await auth.start(headers, { action: "session" })).headers.has(
+          "set-cookie"
+        ),
         false
       );
       const first = await store.claim(id);
-      const look = { ...first.look, name: "Nova" };
-      assert.equal(await store.dress(id, first.writer, look), "");
+
+      assert.deepEqual(first.look, look);
       assert.ok(await store.checkpoint(id, first.writer, { x: 4104, y: 384 }));
       assert.ok(await store.switchLamp(id, first.writer, 1, 0));
       assert.equal(await store.switchLamp(id, first.writer, 1, 0), false);
@@ -258,8 +274,8 @@ test("isolated PostgreSQL guest, stale writer protection and world recovery", {
       assert.equal(plot.garden.left, "carrot");
       // Another process may have loaded an empty registry before the deed was issued.
       const hash = randomUUID();
-      await restored.issue(hash);
-      const visitorId = await restored.identify(hash);
+      await restored.issue(hash, defaults(1), null);
+      const visitorId = (await restored.session(hash))?.id;
       assert.ok(visitorId);
       const visitor = await restored.claim(visitorId);
       const remote = homesteads(restored.workshop);
@@ -319,9 +335,39 @@ test("isolated PostgreSQL guest, stale writer protection and world recovery", {
         false
       );
       assert.equal(await store.valid(id, first.writer), false);
-      assert.ok(await store.dress(id, first.writer, first.look));
-      await tx`update ${tx(`${schema}.guests`)} set expires_at=now()-interval '1 second'`;
+
+      const password = randomUUID();
+      const upgraded = await auth.start(headers, {
+        action: "upgrade",
+        password,
+      });
+      assert.equal(upgraded.status, 200);
       assert.equal(await auth.authenticate(headers), undefined);
+      const authenticated = (res: Response) =>
+        new Headers({
+          origin,
+          cookie: res.headers.get("set-cookie")?.split(";")[0] ?? "",
+        });
+      const upgradedHeaders = authenticated(upgraded);
+      assert.equal(await auth.authenticate(upgradedHeaders), id);
+      assert.equal(
+        (await auth.start(upgradedHeaders, { action: "upgrade", password }))
+          .status,
+        403
+      );
+      const login = await auth.start(new Headers({ origin }), {
+        action: "login",
+        name: "NOVA",
+        password,
+      });
+      const signedIn = authenticated(login);
+      assert.equal(await auth.authenticate(signedIn), id);
+      assert.equal(await auth.authenticate(upgradedHeaders), undefined);
+      const returned = await restored.claim(id);
+      assert.deepEqual(returned.inventory, ripe);
+      assert.deepEqual(returned.look, look);
+      await tx`update ${tx(`${schema}.guests`)} set expires_at=now()-interval '1 second'`;
+      assert.equal(await auth.authenticate(signedIn), undefined);
       throw rollback;
     });
   } catch (error) {

@@ -41,7 +41,7 @@ const tradeSounds = {
 
 // Colyseus mutates each schema in place. Retain just the edges we can hear.
 function snapshot(world: WorldState, hero: Hero) {
-  const { x, frame, grounded, happy, hp, swing, xp } = hero;
+  const { x, frame, grounded, happy, hp, attackId, xp } = hero;
   const { lights, stage, foeHp, tell } = world;
   return {
     x,
@@ -49,7 +49,7 @@ function snapshot(world: WorldState, hero: Hero) {
     grounded,
     happy,
     hp,
-    swing,
+    attackId,
     xp,
     lights,
     stage,
@@ -61,8 +61,9 @@ function snapshot(world: WorldState, hero: Hero) {
 type Previous = ReturnType<typeof snapshot>;
 
 function personal(play: Play, before: Previous, hero: Hero) {
-  if (hero.swing && !before.swing) {
-    play("swing", hero.weapon ? 1 : 0.86);
+  if (hero.swing && hero.attackId !== before.attackId) {
+    const swingRate = hero.weapon ? 1 : 0.86;
+    play("swing", hero.dashFrom ? 1.28 : swingRate);
   }
   if (hero.hp !== before.hp) {
     play(hero.hp < before.hp ? "hurt" : "heal");

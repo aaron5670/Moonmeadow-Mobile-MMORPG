@@ -10,7 +10,7 @@ function required<T extends Element>(selector: string) {
   return node;
 }
 const dialog = required<HTMLDialogElement>("#wardrobe");
-const trigger = required<HTMLButtonElement>("#edit");
+
 const save = required<HTMLButtonElement>("#save");
 const input = required<HTMLInputElement>("#nickname");
 const feedback = required<HTMLElement>("#feedback");
@@ -91,38 +91,47 @@ function refresh() {
 }
 
 export function wardrobe(
-  current: () => Appearance | undefined,
-  send: (look: Appearance) => void
+  registered: boolean,
+  send: (look: Appearance, password: string) => Promise<void>
 ) {
-  trigger.disabled = false;
-  trigger.onclick = () => {
-    const player = current();
-    if (!player) {
+  const password = required<HTMLInputElement>("#new-password");
+  required("#password-label").toggleAttribute("hidden", !registered);
+  password.disabled = !registered;
+  password.required = registered;
+  password.value = "";
+  draft = {
+    name: "",
+    skin: 0,
+    hair: 0,
+    hairColor: 3,
+    outfit: 2,
+    fabric: 0,
+    scarf: 3,
+  };
+  feedback.textContent = "";
+  required("#permanent").textContent = registered
+    ? "Your username and look are permanent."
+    : "Your username and look are permanent. Add a password later to play on other devices.";
+  refresh();
+  dialog.showModal();
+  const cancel = required<HTMLButtonElement>("#cancel");
+  cancel.onclick = () => dialog.close();
+  dialog.oncancel = (event) => {
+    if (save.disabled) {
+      event.preventDefault();
+    }
+  };
+  dialog.onclose = () => {
+    password.value = "";
+  };
+  form.oninput = () => {
+    feedback.textContent = "";
+  };
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    if (save.disabled) {
       return;
     }
-    const {
-      name,
-      skin: skinIndex,
-      hair,
-      hairColor,
-      outfit,
-      fabric,
-      scarf,
-    } = player;
-    draft = { name, skin: skinIndex, hair, hairColor, outfit, fabric, scarf };
-    input.value = name;
-    feedback.textContent = "";
-    refresh();
-    dialog.showModal();
-  };
-  required<HTMLButtonElement>("#cancel").onclick = () => dialog.close();
-  input.oninput = () => {
-    if (!save.disabled) {
-      feedback.textContent = "";
-    }
-  };
-  form.onsubmit = (event) => {
-    event.preventDefault();
     const result = appearance.safeParse({ ...draft, name: input.value });
     if (!result.success) {
       feedback.textContent =
@@ -130,18 +139,18 @@ export function wardrobe(
       return;
     }
     save.disabled = true;
+    cancel.disabled = true;
     feedback.textContent = "Saving…";
-    send(result.data);
-  };
-  return (error: string) => {
-    save.disabled = false;
-    feedback.textContent = error;
-    if (!error) {
-      const player = current();
-      if (player) {
-        showIcon(player);
-      }
+    try {
+      await send(result.data, password.value);
       dialog.close();
+      form.reset();
+    } catch (error) {
+      feedback.textContent =
+        error instanceof Error ? error.message : "Try again.";
+    } finally {
+      save.disabled = false;
+      cancel.disabled = false;
     }
   };
 }

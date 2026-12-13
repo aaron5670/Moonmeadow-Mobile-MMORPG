@@ -51,6 +51,7 @@ for (const name of [
   "peach",
   "apple",
   "pear",
+  "moon-echo",
   "moonfox-180",
   "moonfox-192",
   "moonfox-512",
@@ -86,6 +87,7 @@ for (const name of [
 }
 
 // Render only transparent effects, without the PixelFX demo actor.
+execFileSync(process.execPath, ["art/moonstep.mjs"], { stdio: "inherit" });
 const fx = ".tools/pixelfx";
 for (const [id, palette] of /** @type {const} */ ([
   [

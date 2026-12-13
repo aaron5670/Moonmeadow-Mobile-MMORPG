@@ -13,7 +13,7 @@
 
 Beide apps importeren @rpg/protocol. Turbo bouwt dat pakket vóór zijn afnemers. Start na een schemawijziging server en browsers opnieuw als een oude sessie nog actief is. Wijzig bij een incompatibele wijziging de roomversie en plan hoe oudere clients kunnen uitloggen of herladen.
 
-1. De browser opent met POST /guest een gastsessie en gebruikt joinOrCreate voor meadow_v15. De server wijst een sessie toe en voegt een publieke speler toe.
+1. Het titelscherm vraagt de huidige sessie op via POST /guest. De server verwerkt session, guest, register, login, upgrade en logout via het gedeelde schema access. Phaser start pas bij spelen. De server controleert de sessie bij toegang tot meadow_v17.
 2. De client verstuurt move met -1, 0 of 1 bij verandering en herhaalt een actieve richting om de 100 ms.
 3. De server accepteert maximaal 30 berichten per seconde per client en WebSocket-berichten van maximaal 4096 bytes. Alleen geldige richtingen veranderen de invoer. Invoer verloopt na 400 ms.
 4. De simulatie draait op 30 Hz met deelstappen van maximaal 10 ms. De snelheid is 72 wereldpixels per seconde, met maximaal 100 ms beweging per stap. De server verwerkt jump alleen bij true en grondcontact. Hij berekent zwaartekracht, x, y, grondcontact en botsingen met het tegelraster en synchroniseert de spelers via MapSchema.
@@ -39,7 +39,7 @@ De originele partituren en instrumenten staan in `scripts/music.mjs`, de geluids
 
 ## Gastaccounts en opslag
 
-- De server controleert de Origin en gebruikt een willekeurig geheim van 32 bytes in een HttpOnly-cookie met SameSite=Strict (in productie Secure en __Host-). Alleen de SHA-256-hash staat in moonfall.guests. De cookie vervalt na 90 dagen. Wissen of verlopen betekent verlies van toegang. Er is nog geen koppeling aan een ander apparaat.
+- De server controleert de Origin en gebruikt een willekeurig geheim van 32 bytes in een HttpOnly-cookie met SameSite=Strict (in productie Secure en __Host-). De server bewaart de SHA-256-hash van de sessie en zo nodig een apart gezouten wachtwoord met [scrypt](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) (N=32768, r=8, p=3). Aanmelden en een wachtwoord toevoegen vervangen de sessie. Alleen gasten verliezen toegang bij verlies van de cookie. De server beperkt het aantal gelijktijdige aanvragen en aanmeldpogingen per naam.
 - Eén actieve sessie per gast. Een nieuwe sessie neemt de vorige over. Een schrijf-ID voorkomt dat oude sessies alsnog voortgang overschrijven. De server bewaart gewijzigde grondposities elke drie seconden en bij vertrek. Bij herstel controleert hij steun en vrije ruimte. Bij een crash kan de laatste beweging verloren gaan.
 - Na een netwerkbreuk blijft de plaats 12 seconden gereserveerd. De browser probeert eerst de socket te herstellen en daarna opnieuw in te loggen. De server stuurt de omliggende chunks opnieuw.
 - moonfall.worlds bevat de seed, versie, tegels, decoratie, lichtstatus en revisie. De server controleert bij een schakelverzoek de grondpositie, afstand, revisie en sessie. Een voorwaardelijke update voorkomt dubbele wijzigingen. Pas na opslag zien spelers de nieuwe stand.
@@ -66,15 +66,15 @@ De originele partituren en instrumenten staan in `scripts/music.mjs`, de geluids
 
 ## Personages en animatie
 
-- De client toont een lokaal voorbeeld. Bij opslaan stuurt hij dress met uitsluitend name, skin, hair, hairColor, outfit, fabric en scarf. Het protocol controleert alle bereiken en staat na normalisatie 2 tot 12 tekens toe. De naam begint met een letter en mag verder letters, cijfers, een liggend streepje of een underscore bevatten.
-- De server gebruikt de sessie als eigenaar. Hij controleert maximaal één wijziging per 350 ms, reserveert Scout met volgnummer voor de standaardnamen en weigert dubbele namen in de database zonder onderscheid tussen hoofdletters en kleine letters. Het antwoord dressed bevat een lege tekst bij succes of een fout voor de afzender. Alleen geaccepteerde keuzes gaan via de spelerstatus naar alle deelnemers.
+- De speler kiest naam en uiterlijk eenmalig tijdens registratie of het aanmaken van een gast. De client toont een lokaal voorbeeld. Het protocol controleert alle bereiken en staat na normalisatie 2 tot 12 tekens toe. De naam begint met een letter en mag verder letters, cijfers, een liggend streepje of een underscore bevatten.
+- De unieke PostgreSQL-kolom name_key bevat de genormaliseerde naam in kleine letters. De oude dress-actie kan geen profiel wijzigen. Een gast voegt een wachtwoord toe aan dezelfde rij en behoudt inventaris, positie en voortgang.
 - De server bepaalt richting en frame op basis van werkelijke verplaatsing, verticale snelheid, grondcontact en roomtijd. De eerste 24 pixels op de grond tonen stappen, daarna een renanimatie. De bewegingssnelheid en botsingen blijven gelijk. Stilstand wisselt iedere 560 ms tussen twee houdingen.
-- De PXL-bron art/adventurers.px.js levert via pnpm generate:assets één atlas van 12 kolommen en 39 rijen met frames van 24 × 20 pixels. Houd de rijen voor lichaam, haar, kleding en sjaal gelijk aan de offsets in apps/client/src/avatar.ts. De editor en het spel delen deze indeling. Controleer voetankers en alle combinaties bij wijzigingen.
+- De PXL-bron art/adventurers.px.js levert via pnpm generate:assets één atlas van 17 kolommen en 39 rijen met frames van 24 × 20 pixels. Houd de rijen voor lichaam, haar, kleding en sjaal gelijk aan de offsets in apps/client/src/avatar.ts. De editor en het spel delen deze indeling. Controleer voetankers en alle combinaties bij wijzigingen.
 - Phaser verbergt personages buiten beeld en houdt naamplaatjes op vaste schermgrootte. De lokale naam heeft voorrang. Als vier verticale posities bezet zijn, verdwijnt een overlappend naamplaatje totdat er weer ruimte is.
 
 ## Wereldgeneratie
 
-De server genereert bij de eerste start één kaart van 512 × 128 tegels van 16 × 16 pixels met WORLD_SEED (standaard maanweide-1). Dezelfde seed en generatorversie leveren dezelfde terrassen, schachten, gangen, ertsaders en decoratie. De opgeslagen kaart blijft leidend bij een gewijzigde seed. Spelers kunnen daarna langs elkaar lopen. Voor een overstap van v14 naar v15 moeten server en browser samen bijgewerkt worden. Herlaad oude tabbladen.
+De server genereert bij de eerste start één kaart van 512 × 128 tegels van 16 × 16 pixels met WORLD_SEED (standaard maanweide-1). Dezelfde seed en generatorversie leveren dezelfde terrassen, schachten, gangen, ertsaders en decoratie. De opgeslagen kaart blijft leidend bij een gewijzigde seed. Spelers kunnen daarna langs elkaar lopen. Voor een overstap van v15 naar v17 moeten server en browser samen bijgewerkt worden. Herlaad oude tabbladen.
 
 - De browser registreert eerst de ontvanger voor terrain en stuurt eenmalig ready met true. De server negeert andere waarden en herhalingen. Alleen de gesimuleerde spelerpositie bepaalt welke chunks een speler krijgt.
 - De server bewaart de volledige kaart en maakt een gedeelde cache per room. De 64 chunks bevatten elk 32 × 32 tegels. Rond de speler ligt een venster van maximaal 3 × 3 chunks. Bij de start zijn dat er zes. Na een grensovergang bevat keep alle actieve sleutels en added alleen de nieuwe chunks. De spelerslijst blijft voor de hele room zichtbaar.
@@ -103,6 +103,10 @@ De server genereert bij de eerste start één kaart van 512 × 128 tegels van 16
 ## Gevechten
 
 De server simuleert slimes per kamer op de grasplateaus ten oosten van het startpunt. De browser stuurt alleen attack of heal met waarde true. De server kiest het doel en controleert afstand, richting en grondcontact opnieuw bij de slag. Een waarschuwing van 550 ms geeft spelers tijd om te springen. HP, afkoeltijden, slimes en nog niet opgepakte buit bestaan alleen in de kamer.
+
+Moonstep gebruikt hetzelfde attack-bericht en dezelfde wachttijd van 600 ms. Tot en met 32 px volgt de slag na 140 ms. Tussen 32 en 64 px controleert de server eerst de volledige strook tot het doel op steun en vrije ruimte. Na 50 ms aanloop schuift de speler in 90 ms maximaal 32 px op. De slag volgt na 200 ms. Een sprong, het wegvallen van het doel, een nederlaag of het verbreken van de verbinding onderbreekt de beweging en de nog niet uitgevoerde slag. De speler blijft kwetsbaar.
+
+In meadow_v17 deelt Player het volgnummer attackId, het vertrekpunt dashFrom en het bevestigde raakpunt impactX en impactY. Nul betekent dat het vertrekpunt of raakpunt ontbreekt. De timers en het gekozen doel blijven op de server. Phaser gebruikt de laatste vijf kolommen van de atlas voor aanvalshoudingen. De twee blauwe schaduwen volgen de afgelegde afstand. Alleen een bevestigde treffer krijgt een inslageffect. Zie [het PixelFX-onderzoek](pixelfx-combat.md).
 
 De dichtstbijzijnde speler bij de buit krijgt één kristal en 10 XP of, bij een gekroonde slijm, een Moon core en 30 XP. Een uniek token in moonfall.rewards koppelt de XP en de inventariswijziging in één SQL-statement aan de actieve gast. Bij het laden telt de server de XP van die gast op. De effecten voor de slag, de treffer en het genezen zijn lokaal gegenereerde PixelFX-spritesheets. Draai pnpm skills:setup en daarna pnpm generate:assets om ze opnieuw te maken.
 
@@ -143,3 +147,5 @@ De derde gift aan dezelfde bewoner voltooit de vriendschap en verlaagt aankooppr
 De room opent de cellen in kolommen 240–271, rijen 120–125 in een kopie van de kaart voor botsingen en streaming. De opgeslagen wereld blijft intact. De speler gebruikt hollow met gate bij een ingang of open bij een vrijgespeelde kist. De server controleert positie, grondcontact, HP, wachttijd en lopende acties. Bouwen en nieuwe checkpoints zijn hier uitgeschakeld.
 
 Per room bepalen stage, foeHp, tell, aim en pulse de huidige tegenstander, waarschuwing en inslag. De server vergrendelt de doorgang en bepaalt op het moment van inslag wie nog binnen bereik is. Na 30 seconden zonder levende spelers begint de reeks opnieuw. Een enkele SQL-instructie kent per gast en uniek uitrustingsstuk de buit en XP toe. Alleen een nieuwe inventarisrij levert XP op. Deze voorwerpen zijn niet verhandelbaar of verbruikbaar. Bij toekomstige verwijdering van zulke items is een apart register voor geopende kisten nodig.
+
+Het originele titelbeeld staat in `art/moonmeadow.png` en is op verzoek gemaakt met ImageGen. Exporteer met `ffmpeg -i art/moonmeadow.png -q:v 2 -pix_fmt yuvj444p apps/client/public/assets/title.jpg`. De animaties gebruiken CSS en respecteren verminderde beweging.

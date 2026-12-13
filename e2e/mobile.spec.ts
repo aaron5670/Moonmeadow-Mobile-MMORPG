@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
+import { enter } from "./enter.js";
 
 test.use({
   isMobile: true,
@@ -8,7 +9,7 @@ test.use({
 });
 
 async function openGame(page: Page) {
-  await page.goto("/");
+  await enter(page);
   // Phaser loads the world assets before opening the guest session.
   await expect(page.locator("#status")).toHaveText("1 online", {
     timeout: 15_000,
@@ -75,12 +76,7 @@ test("hold movement and tap Attack repeatedly without selecting, zooming or leav
   const stopped = await position.textContent();
   await page.waitForTimeout(300);
   expect(await position.textContent()).toBe(stopped);
-  await page.getByRole("button", { name: "Customize character" }).tap();
-  const name = page.getByLabel("Name");
-  await expect(name).toHaveCSS("user-select", "text");
-  await name.selectText();
-  await name.press("a");
-  await expect(name).toHaveValue("a");
+  await expect(page.locator("#nickname")).toBeHidden();
 });
 
 test("install metadata, menu and fullscreen keep the whole game visible", async ({
@@ -144,6 +140,7 @@ test("the installed app can retry an offline launch without caching guest reques
   expect(await page.evaluate(() => caches.keys())).toEqual([]);
   await context.setOffline(false);
   await page.getByRole("link", { name: "Try again" }).tap();
+  await page.locator("#continue").tap();
   await expect(page.locator("#attack")).toBeEnabled({ timeout: 15_000 });
 });
 
@@ -244,16 +241,8 @@ test("a missing fullscreen API leaves installation instructions and a one-use in
   await page.addInitScript(() => {
     Object.defineProperty(document, "fullscreenEnabled", { value: false });
   });
-  await openGame(page);
-  await expect(page.locator("#attack")).toBeEnabled();
-  await page.getByRole("button", { name: "Game menu" }).tap();
-  await expect(page.locator("#fullscreen")).toBeHidden();
-  await page.locator("#install-help summary").tap();
-  await expect(page.getByText("On iPhone,", { exact: false })).toBeVisible();
-  await expect(page.getByText("On Android,", { exact: false })).toBeVisible();
-  await expect(page.locator("#install-help")).toContainText(
-    "An internet connection is required."
-  );
+  await page.goto("/");
+  await expect(page.locator("#guest")).toBeVisible();
   await page.evaluate(() => {
     const event = Object.assign(
       new Event("beforeinstallprompt", { cancelable: true }),
@@ -263,6 +252,21 @@ test("a missing fullscreen API leaves installation instructions and a one-use in
     );
     window.dispatchEvent(event);
   });
+  await page.locator("#guest").tap();
+  await page.locator("#nickname").fill("StarRunner");
+  await page.locator("#save").tap();
+  await expect(page.locator("#status")).toHaveText("1 online", {
+    timeout: 20_000,
+  });
+  await expect(page.locator("#attack")).toBeEnabled();
+  await page.getByRole("button", { name: "Game menu" }).tap();
+  await expect(page.locator("#fullscreen")).toBeHidden();
+  await page.locator("#install-help summary").tap();
+  await expect(page.getByText("On iPhone,", { exact: false })).toBeVisible();
+  await expect(page.getByText("On Android,", { exact: false })).toBeVisible();
+  await expect(page.locator("#install-help")).toContainText(
+    "An internet connection is required."
+  );
   await page.getByRole("button", { name: "Install Moonmeadow" }).tap();
   await expect(page.locator("#install")).toBeHidden();
   await expect(page.locator("#display-message")).toHaveText(

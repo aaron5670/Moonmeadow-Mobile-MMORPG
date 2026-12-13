@@ -10,7 +10,7 @@ Leave Moonmeadow because you saw something strange beyond the trees. Come home w
 
 This is the design interview for an original, mobile-first, side-view pixel RPG MMO. The questions are paraphrased. Each **Decision** records the player's chosen direction and original option letter. **Proposals** preserve ideas from the discussion for later evaluation. Names, numerical values, priorities and example scenarios remain provisional.
 
-**Playable today.** Moonmeadow supports multiplayer exploration, character customization, gathering, crafting, construction, wildlife and slime combat. Guests keep their inventory, equipment, XP and stat choices. Crystal Hollow is a shared underground expedition with Gloomwing, Shardback and Elder Bloom. Each guest can claim two unique equipment rewards. Mira, Bram and Elara offer a meadow survey and two dungeon quests. Their shops let players trade gathered goods for gold, buy potions, improve equipment and earn discounts through gifts. The trail leads west through Willowbrook to 13 shared homesteads and east to the dungeon gate. Players can claim land, grow carrots and pumpkins, pick seasonal fruit, decorate a yard, cook meals with temporary combat bonuses and sell produce in town. A private journal records progress and all three turn-ins earn a public star. The first classless progression path pairs swords and armor with Strength and Vitality upgrades. See [the play guide](../README.md) for current balance and [architecture](architecture.md) for persistence and room boundaries.
+**Playable today.** Moonmeadow supports multiplayer exploration, character customization, gathering, crafting, construction, wildlife and slime combat. Guests keep their inventory, equipment, XP and stat choices. Crystal Hollow is a shared underground expedition with Gloomwing, Shardback and Elder Bloom. Each guest can claim two unique equipment rewards. Mira, Bram and Elara offer a meadow survey and two dungeon quests. Their shops let players trade gathered goods for gold, buy potions, improve equipment and earn discounts through gifts. The trail leads west through Willowbrook to 13 shared homesteads and east to the dungeon gate. Players can claim land, grow carrots and pumpkins, pick seasonal fruit, decorate a yard, cook meals with temporary combat bonuses and sell produce in town. A private journal records progress and all three turn-ins earn a public star. The first classless progression path pairs swords and armor with Strength and Vitality upgrades. See [the play guide](play-guide.md) for current balance and [architecture](architecture.md) for persistence and room boundaries.
 
 ## Find a decision
 
@@ -66,6 +66,8 @@ This is the design interview for an original, mobile-first, side-view pixel RPG 
 ## 5. What should combat feel like on a phone?
 
 **Decision C.** Combine assisted action combat, equipment-based fighting styles, elemental interactions and intelligent creatures. Timing, movement and reading an opponent should matter on a small screen.
+
+**Moonstep follow-up, 13 December 2026.** Keep Attack/J and the 600 ms rhythm. When a foe is just out of reach, the server moves the scout up to two tiles along safe ground. Two blue echoes mark the dash, and a confirmed hit produces one gold impact. Give close attacks distinct poses and enemies visible recoil. The scout stays at the landing point, remains vulnerable and can still dodge.
 
 **Proposals.** Let targeting assistance handle precision while the player chooses position and timing. A creature might retreat from fire or change tactics when its surroundings freeze. Use clear anticipation poses and brief impact effects so a player can still see the next move in portrait mode.
 
@@ -138,6 +140,8 @@ This is the design interview for an original, mobile-first, side-view pixel RPG 
 ## 14. How can players express who they are?
 
 **Decision C.** Offer fully customizable adventurers, modular pixel art, discoverable fantasy characteristics, magical transformations, expressive animations and a permanent cosmetic wardrobe.
+
+**Account setup, 13 December 2026.** The title screen offers guest play, registration, sign-in and continuation. Choose a unique username and appearance once, before entering the world. Guests can add a password later to keep their existing character across devices.
 
 **Proposals.** Layer clothing and accessories on a common animation rig. Preserve recognizable silhouettes while running, jumping, riding and transforming. A discovery might unlock a luminous trait that remains available after changing equipment. Use original editable art and local PXL, Pixelcore and [PixelFX](https://patch-gg.github.io/pixelfx/) workflows under the project's offline asset rules.
 

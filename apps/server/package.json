@@ -5,7 +5,7 @@
   "main": "dist/main.js",
   "scripts": {
     "build": "tsc",
-    "dev": "tsx watch --env-file-if-exists=.env.local src/main.ts",
+    "dev": "tsx watch --env-file-if-exists=.env.local src/main.ts --dev",
     "start": "node dist/main.js",
     "test": "tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit -p tsconfig.test.json"

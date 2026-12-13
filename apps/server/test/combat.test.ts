@@ -6,9 +6,12 @@ import { combat, fighter, hurt } from "../src/combat.ts";
 import { train } from "../src/progression.ts";
 import { colliders, generate } from "../src/terrain.ts";
 
-function encounter(key = "263") {
+function encounter(
+  key = "263",
+  terrain = colliders(generate("maanweide-1").tiles)
+) {
   const world = new World();
-  const battle = combat(world, colliders(generate("maanweide-1").tiles));
+  const battle = combat(world, terrain);
   const slime = world.slimes.get(key);
   assert.ok(slime);
   const crowned = slime.elite;
@@ -23,6 +26,10 @@ function encounter(key = "263") {
     vitality: 0,
     hp: 100,
     xp: 10,
+    attackId: 0,
+    dashFrom: 0,
+    impactX: 0,
+    impactY: 0,
   });
   world.players.set("scout", hero);
   const timers = fighter();
@@ -147,4 +154,123 @@ test("equipment replaces one slot, mitigates damage and defeats a crowned slime"
   assert.equal(tokens.length, 1);
   step(20_000);
   assert.equal(slime.hp, 12);
+});
+
+test("Moonstep closes at most two tiles in either direction and confirms one hit", () => {
+  for (const dir of [-1, 1]) {
+    const { battle, hero, slime, timers } = encounter("263", flat);
+    const start = slime.x - dir * 64;
+    hero.x = start;
+    battle.attack(hero, timers, 0);
+    assert.equal(hero.x, start);
+    battle.updateHero(hero, timers, 100);
+    assert.ok((hero.x - start) * dir > 0 && Math.abs(hero.x - start) < 32);
+    battle.attack(hero, timers, 110);
+    battle.updateHero(hero, timers, 199);
+    assert.equal(hero.x, start + dir * 32);
+    assert.equal(slime.hp, SLIME_HP);
+    battle.updateHero(hero, timers, 200);
+    battle.updateHero(hero, timers, 599);
+    assert.equal(hero.impactX, slime.x);
+    assert.equal(slime.hp, SLIME_HP - 1);
+    assert.equal(hero.swing, dir);
+    battle.attack(hero, timers, 600);
+    assert.equal(hero.attackId, 2);
+    assert.equal(hero.dashFrom, 0);
+    assert.equal(hero.impactX, 0);
+    battle.updateHero(hero, timers, 740);
+    assert.equal(slime.hp, SLIME_HP - 2);
+  }
+});
+
+function flat(_col: number, row: number) {
+  return row < FLOOR / 16 ? "0" : "1";
+}
+
+test("Moonstep rejects walls, gaps, low ceilings and targets beyond four tiles", () => {
+  for (const row of [22, 23, 24, 0]) {
+    const obstacle = row === 24 ? "0" : "3";
+    const { battle, hero, slime, timers } = encounter("263", (x, y) =>
+      x === 261 && y === row ? obstacle : flat(x, y)
+    );
+    const start = slime.x - (row ? 56 : 65);
+    hero.x = start;
+    battle.attack(hero, timers, 0);
+    battle.updateHero(hero, timers, 220);
+    assert.equal(hero.x, start);
+    assert.equal(hero.dashFrom, 0);
+    assert.equal(slime.hp, SLIME_HP);
+  }
+});
+
+test("jumping, falling in battle or losing the target interrupts Moonstep", () => {
+  for (const reason of ["jump", "defeat", "gone"]) {
+    const { battle, hero, slime, timers } = encounter("263", flat);
+    hero.x = slime.x - 50;
+    battle.attack(hero, timers, 0);
+    battle.updateHero(hero, timers, 100);
+    const stopped = hero.x;
+    if (reason === "jump") {
+      hero.grounded = false;
+    }
+    if (reason === "defeat") {
+      hurt(hero, timers, 110, false, 100);
+    }
+    if (reason === "gone") {
+      slime.hp = 0;
+    }
+    battle.updateHero(hero, timers, 125);
+    hero.grounded = true;
+    battle.updateHero(hero, timers, 240);
+    assert.equal(hero.x, stopped);
+    // The disabled Attack button, travel lock and server cooldown must agree.
+    assert.equal(hero.swing, reason === "defeat" ? 0 : 1);
+    battle.attack(hero, timers, 599);
+    assert.equal(hero.attackId, 1);
+    battle.updateHero(hero, timers, 600);
+    assert.equal(hero.swing, 0);
+    assert.equal(hero.impactX, 0);
+    assert.equal(slime.hp, reason === "gone" ? 0 : SLIME_HP);
+  }
+});
+
+test("a confirmed Moonstep survives an immediate jump or simultaneous defeat", () => {
+  for (const defeated of [true, false]) {
+    const { battle, hero, slime, timers } = encounter("263", flat);
+    hero.x = slime.x + 48;
+    battle.attack(hero, timers, 0);
+    battle.updateHero(hero, timers, 200);
+    if (defeated) {
+      hurt(hero, timers, 200, false, 100);
+    } else {
+      hero.grounded = false;
+      hero.y -= 9;
+    }
+    battle.updateHero(hero, timers, 235);
+    assert.equal(hero.impactX, slime.x);
+    assert.equal(hero.impactY, slime.y);
+    assert.equal(hero.swing, -1);
+    assert.equal(hero.dashFrom, slime.x + 48);
+    assert.equal(slime.hp, SLIME_HP - 1);
+    battle.updateHero(hero, timers, 600);
+    assert.equal(hero.impactX, 0);
+    assert.equal(hero.swing, 0);
+  }
+});
+
+test("Moonstep tracks contact with a moving crowned slime on the eastern terrace", () => {
+  const { battle, hero, slime, timers, step } = encounter("287");
+  const home = slime.x;
+  hero.x = home - 48;
+  battle.attack(hero, timers, 0);
+  for (const now of [50, 100, 150, 200]) {
+    step(now);
+    battle.updateHero(hero, timers, now);
+  }
+  assert.ok(slime.x < home);
+  assert.equal(hero.impactX, slime.x);
+  assert.equal(slime.hp, 11);
+  assert.equal(slime.warning, true);
+  step(750);
+  assert.equal(hero.hp, 68);
 });

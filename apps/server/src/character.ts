@@ -1,5 +1,5 @@
-import type { Appearance, Player, WorldState } from "@rpg/protocol";
-import { appearance } from "@rpg/protocol";
+import type { Appearance } from "@rpg/protocol";
+
 import type { Body } from "./physics.ts";
 
 export function defaults(slot: number): Appearance {
@@ -13,29 +13,6 @@ export function defaults(slot: number): Appearance {
     scarf: slot % 5,
   };
 }
-const reserved = /^scout\d+$/iu;
-export function changeLook(
-  player: InstanceType<typeof Player>,
-  players: WorldState["players"],
-  raw: unknown
-) {
-  const result = appearance.safeParse(raw);
-  if (!result.success) {
-    return "Check your name and appearance.";
-  }
-  const look = result.data;
-  const name = look.name.toLowerCase();
-  if (reserved.test(name) && name !== player.name.toLowerCase()) {
-    return "That name is reserved.";
-  }
-  for (const other of players.values()) {
-    if (other !== player && other.name.toLowerCase() === name) {
-      return "That name is already taken.";
-    }
-  }
-  return look;
-}
-
 // The atlas uses two idle frames, four walking, four running and two airborne.
 export function animate(
   body: Body & { stride: number },

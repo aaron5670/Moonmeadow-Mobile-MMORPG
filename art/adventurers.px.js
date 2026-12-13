@@ -1,5 +1,5 @@
 // Rows: 4 bodies, 3 x 5 hairstyles, 3 x 5 outfits and 5 scarves.
-// Columns: breathe, walk, run, ascend, descend. Feet anchored at (12,20).
+// Columns: breathe, walk, run, ascend, descend, coil, dash, reach, lift, finish. Feet anchored at (12,20).
 const colors = {
   k: "#18162d",
   p: "#3b3151",
@@ -26,7 +26,7 @@ for (const [i, ramp] of dyes.entries()) {
 }
 pal(colors);
 const atlas = Array.from({ length: 39 * 20 }, () =>
-  new Array(12 * 24).fill(".")
+  new Array(17 * 24).fill(".")
 );
 const heads = [
   [
@@ -87,9 +87,25 @@ const strides = [
   ["..kppkkppk..", ".kppk..kppk.", "kbbk....kbbk", "kkk.....kkkk"],
   ["....kppppkk.", "...kppkkbbk.", "..kbbbk.kkk.", "..kkkk......"],
 ];
+// Head lean, shoulder drop, trailing hand X, lead hand X/Y, scarf lift.
+const poses = [
+  [-2, 2, 4, 14, 11, 0],
+  [3, 2, 2, 16, 13, 3],
+  [2, 1, 4, 20, 10, 4],
+  [-1, 0, 5, 15, 5, 1],
+  [2, 2, 4, 19, 14, 2],
+];
+const planted = [
+  ".....kppppppk....",
+  "...kkppkkkpppk...",
+  ".kkbbkk...kbbbk..",
+  "kkkkk.....kkkkkk.",
+];
 function frame(f) {
-  const bob = [0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 0, 0][f];
-  const lean = f >= 6 && f < 11 ? 1 : 0;
+  const pose = poses[f - 12];
+
+  const bob = pose?.[1] ?? [0, 1, 1, 0, 1, 0, 0, 1, 0, 1, 0, 0][f];
+  const lean = pose?.[0] ?? (f >= 6 && f < 11 ? 1 : 0);
   const swing = [0, 0, -1, 0, 1, 0, -2, 0, 2, 0, -2, 2][f];
   function draw(row, dye, x, y, pattern) {
     for (const [v, line] of pattern.entries()) {
@@ -114,6 +130,12 @@ function frame(f) {
       "..khmmmmk..",
       "...kkkkk...",
     ]);
+    if (pose) {
+      draw(skin, 0, 4, 16, planted);
+      draw(skin, 5 + skin, pose[2], 12 + bob, ["kkkk", "kmhk", "kkkk"]);
+      draw(skin, 5 + skin, pose[3], pose[4], ["kkk", "klmk", "kmmk", "kkk"]);
+      continue;
+    }
     draw(skin, 5 + skin, 6 + swing, 12 + bob, ["kkk", "khk", "kmk", "kkk"]);
     draw(skin, 5 + skin, 15 - swing, 12 + bob, ["kkk", "kmk", "klk", "kkk"]);
     if (f < 2) {
@@ -138,18 +160,45 @@ function frame(f) {
       ]);
     }
   }
+  clothing(draw, f, lean, bob, pose);
+}
+function clothing(draw, f, lean, bob, pose) {
   for (let dye = 0; dye < 5; dye += 1) {
     for (let model = 0; model < 3; model += 1) {
       draw(4 + model * 5 + dye, dye, 6 + lean, 1 + bob, heads[model]);
-      draw(19 + model * 5 + dye, dye, 8, 11 + bob, shirts[model]);
+      const cloth = 19 + model * 5 + dye;
+      draw(cloth, dye, 8, 11 + Math.min(bob, 1), shirts[model]);
+      if (pose) {
+        draw(cloth, dye, pose[2] + 3, 12 + bob, ["kkkk", "khhk", "kkkk"]);
+        if (f === 15) {
+          draw(cloth, dye, 15, 8, ["kkk", "klk", "kmk", "khk", "kkk"]);
+        } else {
+          draw(cloth, dye, 15, pose[4] + 1, [
+            "kkkkk",
+            "kllmk",
+            "khhhk",
+            "kkkkk",
+          ]);
+        }
+      }
     }
-    const end = [0, 1, 0, 1, 2, 1, 2, 1, 2, 1, 0, 3][f];
+    const end = pose?.[5] ?? [0, 1, 0, 1, 2, 1, 2, 1, 2, 1, 0, 3][f];
     draw(34 + dye, dye, 1, 10 - end, [
       "..kkkk.",
       "kkllmmk",
       "kmmhhhk",
       ".kkk..k",
     ]);
+    if (pose) {
+      draw(34 + dye, dye, 3, 9 - end, [
+        "..kkkk",
+        "kkllmk",
+        "kmmhhk",
+        ".kkkmk",
+        "...kmk",
+        "....kk",
+      ]);
+    }
     draw(34 + dye, dye, 5, 9 + bob, [
       ".kkkkkkkkkkk.",
       "kmlmmmmllmmmk",
@@ -158,7 +207,24 @@ function frame(f) {
     ]);
   }
 }
-for (let f = 0; f < 12; f += 1) {
+for (let f = 0; f < 17; f += 1) {
   frame(f);
 }
 sprite("adventurers", {}, atlas.map((row) => row.join("")).join("\n"));
+
+// A single silhouette per echo keeps crowds cheap to draw. Cut it from the
+// actual low travel pose so both planted boots and the scarf line up.
+const shadow = atlas.slice(0, 20).map((_, y) => {
+  const pixels = Array.from({ length: 24 }, (_pixel, x) =>
+    [0, 4, 19, 34].some((row) => atlas[row * 20 + y][13 * 24 + x] !== ".")
+      ? "N"
+      : "."
+  );
+  for (let x = 0; x < 23; x += 1) {
+    if (pixels[x] === "N" && pixels[x + 1] === ".") {
+      pixels[x] = "O";
+    }
+  }
+  return pixels.join("");
+});
+sprite("moon-echo", {}, shadow.join("\n"));

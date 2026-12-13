@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { database } from "./database.ts";
+import { previewAccounts, previewMode } from "./preview.ts";
 import { runtime } from "./runtime.ts";
 import { createGameServer } from "./server.ts";
 import { initialize, storage } from "./storage.ts";
 
-const { DATABASE_URL, APP_ORIGIN, NODE_ENV, MOONFALL_TEST_MODE } = process.env;
+const { DATABASE_URL, APP_ORIGIN, NODE_ENV } = process.env;
 const config = z
   .object({
     PORT: z.coerce.number().int().min(1).max(65_535).default(2567),
@@ -13,12 +14,13 @@ const config = z
   .parse(process.env);
 
 async function start() {
-  if (
-    MOONFALL_TEST_MODE === "memory" &&
-    NODE_ENV === "test" &&
-    config.HOST === "127.0.0.1"
-  ) {
-    await createGameServer().listen(config.PORT, config.HOST);
+  const preview = previewMode(process.env, config.HOST, process.argv.includes("--dev"));
+  if (preview) {
+    await createGameServer(undefined, previewAccounts(preview)).listen(
+      config.PORT,
+      config.HOST
+    );
+    process.stdout.write("In-memory preview. Progress resets on restart.\n");
     return;
   }
   if (!DATABASE_URL) {

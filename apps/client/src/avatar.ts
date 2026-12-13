@@ -2,6 +2,7 @@ import type { Appearance, Player } from "@rpg/protocol";
 import { FRAMES, levelOf } from "@rpg/protocol";
 import Phaser from "phaser";
 import { flash } from "./combat";
+import { Strike } from "./strike";
 
 // Keep row offsets in sync with art/adventurers.px.js.
 export function rows(look: Appearance, target: number[] = []) {
@@ -28,11 +29,11 @@ export class Avatar {
   private readonly frames: number[] = [];
   private visible = true;
   private hp = -1;
-  private swing = 0;
-  private released = 0;
+  private readonly strike: Strike;
   private readonly bounds: Nameplate = { x: 0, y: 0, width: 0 };
   private readonly nameColor: string;
   constructor(scene: Phaser.Scene, local: boolean, pet: () => void) {
+    this.strike = new Strike(scene);
     this.nameColor = local ? "#91ffdc" : "#fff1c8";
     const depth = local ? 2.1 : 1.1;
     this.sword = scene.add
@@ -81,7 +82,6 @@ export class Avatar {
   }
   private fight(player: InstanceType<typeof Player>) {
     const { scene } = this.fox;
-    const { now } = scene.time;
     if (this.hp >= 0 && this.hp !== player.hp) {
       flash(
         scene,
@@ -91,32 +91,12 @@ export class Avatar {
       );
     }
     this.hp = player.hp;
-    if (player.swing !== this.swing) {
-      this.swing = player.swing;
-      this.released = now + 85;
-    }
-    if (this.swing === 0) {
-      return 0;
-    }
-    if (now < this.released) {
-      return -2 * this.swing;
-    }
-    if (this.released > 0) {
-      const armed = player.weapon === "lunar" ? "double-slash" : "sword-slash";
-      const slash = player.weapon === "thorn" ? "thrust" : armed;
-      const key = player.weapon ? slash : "hit-spark";
-      flash(
-        scene,
-        key,
-        player.x + (player.weapon ? 0 : 10 * this.swing),
-        player.y,
-        this.swing < 0
-      );
-      this.released = 0;
-    }
-    return 3 * this.swing;
+    return this.strike.sync(player);
   }
-  private equipment(player: InstanceType<typeof Player>, lean: number) {
+  private equipment(
+    player: InstanceType<typeof Player>,
+    pose: ReturnType<Strike["sync"]>
+  ) {
     const left = player.swing ? player.swing < 0 : player.left;
     const dir = left ? -1 : 1;
     const armor = player.armor === "scale" ? 3 : 2;
@@ -124,13 +104,17 @@ export class Avatar {
     this.vest
       .setVisible(Boolean(player.armor && player.hp))
       .setFrame(player.armor === "shell" ? 5 : armor)
-      .setPosition(player.x + lean, player.y - 6);
+      .setPosition(player.x + pose.lean * player.swing, player.y - 6);
     this.sword
       .setVisible(Boolean(player.weapon && player.hp))
       .setFrame(player.weapon === "thorn" ? 6 : sword)
       .setFlipX(left)
-      .setPosition(player.x + lean + dir * 9, player.y - 9)
-      .setAngle(dir * (lean ? 35 : -12));
+      .setOrigin(left ? 0.78 : 0.22, 0.72)
+      .setPosition(
+        player.x + dir * (pose.lean + pose.hand),
+        player.y - pose.lift
+      )
+      .setAngle(dir * pose.angle);
   }
   private companion(player: InstanceType<typeof Player>) {
     const rest = player.foxRest && !player.happy;
@@ -161,6 +145,8 @@ export class Avatar {
         image.setVisible(inView);
       }
       if (!inView) {
+        this.strike.reset();
+        this.hp = -1;
         this.sword.setVisible(false);
         this.vest.setVisible(false);
         this.label.setVisible(false);
@@ -169,21 +155,21 @@ export class Avatar {
     if (!inView) {
       return;
     }
-    const lean = this.fight(player);
-    this.equipment(player, lean);
-    const height = lean ? 0.9 : 1;
+    const pose = this.fight(player);
+    this.equipment(player, pose);
     rows(player, this.offsets);
     let index = 0;
     for (const image of this.layers) {
-      const frame = (this.offsets[index] ?? 0) * FRAMES + player.frame;
+      const frame =
+        (this.offsets[index] ?? 0) * FRAMES + (pose.frame || player.frame);
       if (frame !== this.frames[index]) {
         image.setFrame(frame);
         this.frames[index] = frame;
       }
       image
-        .setPosition(player.x + lean, player.y)
+        .setPosition(player.x + pose.lean * player.swing, player.y)
         .setFlipX(player.swing ? player.swing < 0 : player.left)
-        .setScale(1, player.hp === 0 ? 0.3 : height)
+        .setScale(1, player.hp === 0 ? 0.3 : 1)
         .setAlpha(player.hp ? 1 : 0.5);
       index += 1;
     }
@@ -224,6 +210,7 @@ export class Avatar {
     this.label.setVisible(false);
   }
   destroy() {
+    this.strike.destroy();
     this.sword.destroy();
     this.vest.destroy();
     this.fox.destroy();

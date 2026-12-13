@@ -6,6 +6,8 @@ import {
   DEPTH,
   ENTRY,
   inside,
+  MELEE_REACH,
+  MOONSTEP_REACH,
   ROOMS,
   radius,
 } from "@rpg/protocol";
@@ -137,6 +139,7 @@ function encounter(scene: Phaser.Scene) {
     return { chest, image };
   });
   let hp = 0;
+  let recoilUntil = 0;
   let pulse = 0;
   function hide() {
     stage = -1;
@@ -188,16 +191,18 @@ function encounter(scene: Phaser.Scene) {
     if (foe.texture.key !== current.sprite) {
       foe.setTexture(current.sprite);
       hp = 0;
+      recoilUntil = 0;
     }
     if (hp > state.foeHp) {
-      flash(scene, "hit-spark", current.x, DEPTH, true);
+      recoilUntil = time + 180;
     }
     hp = state.foeHp;
+    const recoil = Math.max(0, (recoilUntil - time) / 180);
     const beat = Math.sin(time * 0.008);
     const lift = state.stage === 0 ? 10 + beat * 5 : 0;
     foe
-      .setPosition(current.x, DEPTH - Math.round(lift))
-      .setScale(1, 1 + beat * 0.06);
+      .setPosition(current.x + Math.round(4 * recoil), DEPTH - Math.round(lift))
+      .setScale(1 - 0.2 * recoil, 1 + beat * 0.06 + 0.12 * recoil);
     if (state.tell) {
       foe.setTint(0xff_b4_9e);
       zone
@@ -216,7 +221,11 @@ function instruction(state: WorldState, hero: Hero) {
   if (!room) {
     return hero.x >= 4310 ? "Hollow cleared" : "Hollow cleared · Chest →";
   }
-  let cue = hero.x < room.x - 32 ? "Move right →" : "Attack!";
+  const distance = room.x - hero.x;
+  let cue = distance > MELEE_REACH ? "Moonstep!" : "Attack!";
+  if (distance > MOONSTEP_REACH) {
+    cue = "Move right →";
+  }
   if (state.tell === "quake") {
     cue = "Quake…";
   }

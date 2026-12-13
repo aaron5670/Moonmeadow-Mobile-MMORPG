@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
+import { enter } from "./enter.js";
 
 // Listen at Phaser's real output, including the final mute and volume controls.
 function listen() {
@@ -46,9 +47,15 @@ function listen() {
 
 async function startGame(page: Page) {
   await page.addInitScript(listen);
-  await page.goto("/");
-  await expect(page.locator("#status")).toHaveText("1 online");
+  await enter(page);
+  await expect(page.locator("#status")).toHaveText("1 online", {
+    timeout: 20_000,
+  });
 }
+
+test.afterEach(async ({ page }) => {
+  expect(await page.pageErrors()).toEqual([]);
+});
 
 test("touch unlocks the soundtrack, independent volumes and mute survive a reload", async ({
   page,
@@ -62,6 +69,7 @@ test("touch unlocks the soundtrack, independent volumes and mute survive a reloa
   await expect(root).toHaveAttribute("data-audible", "false");
   await expect(root).not.toHaveAttribute("data-music");
   await menu.tap();
+  await expect(page.getByRole("heading", { name: "Audio" })).toBeVisible();
   await expect(music).toBeVisible();
   await expect(root).toHaveAttribute("data-music", "1");
   await expect(root).toHaveAttribute("data-audible", "true");
@@ -71,7 +79,10 @@ test("touch unlocks the soundtrack, independent volumes and mute survive a reloa
   await effects.press("End");
   await mute.check();
   await page.reload();
-  await expect(page.locator("#status")).toHaveText("1 online");
+  await page.locator("#continue").tap();
+  await expect(page.locator("#status")).toHaveText("1 online", {
+    timeout: 20_000,
+  });
   await menu.tap();
   await expect(mute).toBeChecked();
   await expect(music).toHaveValue("0");
@@ -91,6 +102,7 @@ test("keyboard play switches themes only on entering and leaving the Hollow", as
 }) => {
   await startGame(page);
   const root = page.locator("html");
+  await expect(page.locator("#travel")).toBeVisible();
   await page.keyboard.press("m");
   await expect(root).toHaveAttribute("data-music", "1");
   await expect(root).toHaveAttribute("data-loop", "0.125+72");
@@ -132,19 +144,22 @@ test("failed healing and another player's jumps stay quiet, reconnect restores o
   const status = page.locator("#status");
   await page.keyboard.press("h");
   await expect(root).toHaveAttribute("data-audible", "true");
-  const other = await browser.newPage();
+  const other = await browser.newPage({ hasTouch: true });
   await other.addInitScript(listen);
-  await other.goto("/");
+  await enter(other);
   await expect(other.locator("#status")).toHaveText("2 online");
   await expect(status).toHaveText("2 online");
+  await other.keyboard.press("h");
+  await expect(other.locator("html")).toHaveAttribute("data-audible", "true");
   await other.keyboard.press("Space");
   await expect(other.locator("html")).toHaveAttribute("data-effects", "2");
+  expect(await other.pageErrors()).toEqual([]);
   await expect(root).not.toHaveAttribute("data-effects");
   await other.close();
-  await expect(status).toHaveText("1 online");
+  await expect(status).toHaveText("1 online", { timeout: 20_000 });
   await page.evaluate(() => window.dispatchEvent(new Event("drop-room")));
   await expect(root).toHaveAttribute("data-music", "2", { timeout: 10_000 });
-  await expect(status).toHaveText("1 online");
+  await expect(status).toHaveText("1 online", { timeout: 20_000 });
   await expect(root).toHaveAttribute("data-audible", "true");
   await expect(root).not.toHaveAttribute("data-effects");
 });

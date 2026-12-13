@@ -2,7 +2,11 @@
 
 Moonmeadow is the first playable multiplayer region in this mobile pixel RPG. The game runs in English on all devices. To play together, open two different browser profiles. A second tab in the same profile takes over the existing guest session.
 
-Your name appears in mint green and other players’ names in pale yellow. Tap your portrait at the top left to change your name, skin tone, hair, outfit and scarf. Tap **Save** to share your look with the room. Your character and last position on solid ground are saved. Keep your browser’s guest cookie, which expires after 90 days. Account recovery is unavailable.
+## Start an adventure
+
+Choose **Play as guest** with just a username, **Create account** with a username and password, or **Sign in**. Choose your character before pressing **Start**. Your name and appearance are permanent. Names are unique across the game regardless of capitalization.
+
+Choose **Continue** on the same browser to resume. Guests need the browser cookie, which expires after 90 days. Use **Game menu → Add password** before changing devices or clearing browser data. This keeps your character and progress. Passwords must be 12–128 characters. There is no password recovery. Signing in on another device replaces the previous session. Registered players can sign out from the game menu or title screen.
 
 ## Playing on a phone
 
@@ -20,7 +24,9 @@ Tap or press a key to start the music. Open **Game menu → Audio** to adjust **
 
 Move with the arrow keys, A/D or the touch controls. Jump with ▲, Space, W or Up. Hold a direction as you jump.
 
-Jump onto the first terrace east of spawn to find a pink slime. When **!** appears, jump or move away to dodge. Stand within two tiles and tap **Attack** or press **J**. Three unarmed hits at level one defeat a pink slime. The closest grounded player within two tiles automatically collects its crystal and 10 XP. Slimes return after 18 seconds.
+Jump onto the first terrace east of spawn to find a pink slime. When **!** appears, jump or move away to dodge. Tap **Attack** or press **J** on the ground. Within two tiles, you strike in place. From just beyond two tiles up to four tiles, **Moonstep** carries you up to two tiles toward a foe on clear, level ground. Two blue echoes mark the path. A gold burst confirms contact. You stay where you land and can still take damage. Jump during the dash to cancel it. Either attack takes 0.6 seconds to recharge.
+
+Three unarmed hits at level one defeat a pink slime. The closest grounded player within two tiles automatically collects its crystal and 10 XP. Slimes return after 18 seconds.
 
 Tap **+ Heal** or press **H** for up to 40 HP every eight seconds. At zero HP you return to spawn after three seconds with full health and keep your items and XP. Health lasts for the session. XP and crystals are saved with your guest.
 

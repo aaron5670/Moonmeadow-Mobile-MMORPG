@@ -1,69 +1,208 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import type { Access, Identity } from "@rpg/protocol";
+import { access } from "@rpg/protocol";
 import type { Store } from "./storage.ts";
 
+type Directory = Pick<
+  Store,
+  "issue" | "session" | "credentials" | "upgrade" | "rotate" | "logout"
+>;
 const safe = /^[A-Za-z0-9_-]{43}$/u;
 const local = /^http:\/\/(?:localhost|127\.0\.0\.1):5173$/u;
+const testOrigin = /^http:\/\/127\.0\.0\.1:\d+$/u;
 function digest(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }
+function derive(password: string, salt: string) {
+  return new Promise<Buffer>((resolve, reject) =>
+    scrypt(
+      password,
+      salt,
+      32,
+      { N: 32_768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 },
+      (err, key) => (err ? reject(err) : resolve(key))
+    )
+  );
+}
+async function encode(password: string) {
+  const salt = randomBytes(16).toString("hex");
+  return `${salt}:${(await derive(password, salt)).toString("hex")}`;
+}
+function reply(status: number, body: Identity | null = null, cookie?: string) {
+  const headers = new Headers({ "Cache-Control": "no-store" });
+  if (cookie) {
+    headers.set("Set-Cookie", cookie);
+  }
+  return Response.json(body, { status, headers });
+}
 
-export function guests(store: Store, origin: string | undefined) {
+function sessionReply(user: Awaited<ReturnType<Directory["session"]>>) {
+  return reply(
+    200,
+    user ? { name: user.look.name, registered: user.registered } : null
+  );
+}
+export function guests(
+  store: Directory,
+  origin: string | undefined,
+  preview?: "dev" | "test"
+) {
   const secure = origin?.startsWith("https://") ?? false;
-  const key = secure ? "__Host-moonfall" : "moonfall_dev";
+  const localKey = preview ? "moonfall_preview" : "moonfall_dev";
+  const key = secure ? "__Host-moonfall" : localKey;
   const trusted = (headers: Headers) => {
     const from = headers.get("origin") ?? "";
+    if (preview === "test") {
+      return testOrigin.test(from);
+    }
     return origin ? from === origin : local.test(from);
   };
   function token(headers: Headers) {
-    const cookie = headers
+    const value = headers
       .get("cookie")
       ?.split(";")
       .map((item) => item.trim())
-      .find((item) => item.startsWith(`${key}=`));
-    return cookie?.slice(key.length + 1);
+      .find((item) => item.startsWith(`${key}=`))
+      ?.slice(key.length + 1);
+    return value && safe.test(value) ? digest(value) : undefined;
   }
-  let budget = 60;
+  async function current(headers: Headers) {
+    const hash = token(headers);
+    return trusted(headers) && hash ? await store.session(hash) : undefined;
+  }
+  function cookie(value: string) {
+    return `${key}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${value ? 7_776_000 : 0}${secure ? "; Secure" : ""}`;
+  }
+  async function addPassword(
+    previous: string,
+    value: string,
+    name: string,
+    password: string
+  ) {
+    if (
+      !(await store.upgrade(previous, digest(value), await encode(password)))
+    ) {
+      return reply(403);
+    }
+    return reply(200, { name, registered: true }, cookie(value));
+  }
+  async function handle(headers: Headers, input: Access) {
+    const previous = token(headers);
+    const existing = previous ? await store.session(previous) : undefined;
+    if (input.action === "session") {
+      return sessionReply(existing);
+    }
+    if (input.action === "logout") {
+      if (!(previous && existing?.registered)) {
+        return reply(403);
+      }
+      await store.logout(previous);
+      return reply(200, null, cookie(""));
+    }
+    const value = randomBytes(32).toString("base64url");
+    const hash = digest(value);
+    if (input.action === "upgrade") {
+      if (!(previous && existing) || existing.registered) {
+        return reply(403);
+      }
+      return addPassword(previous, value, existing.look.name, input.password);
+    }
+    if (existing) {
+      return reply(409);
+    }
+    return createOrLogin(input, value, hash);
+  }
+  async function createOrLogin(
+    input: Extract<Access, { action: "login" | "guest" | "register" }>,
+    value: string,
+    hash: string
+  ) {
+    if (input.action === "login") {
+      const account = await store.credentials(input.name.toLowerCase());
+      const [salt, expected] = account?.password.split(":") ?? [];
+      const attempt = await derive(
+        input.password,
+        salt ?? randomBytes(16).toString("hex")
+      );
+      if (
+        !(
+          account &&
+          expected &&
+          timingSafeEqual(attempt, Buffer.from(expected, "hex")) &&
+          (await store.rotate(account.id, hash))
+        )
+      ) {
+        return reply(401);
+      }
+      return reply(
+        200,
+        { name: account.look.name, registered: true },
+        cookie(value)
+      );
+    }
+    const password =
+      input.action === "register" ? await encode(input.password) : null;
+    if (!(await store.issue(hash, input.look, password))) {
+      return reply(409);
+    }
+    return reply(
+      201,
+      { name: input.look.name, registered: password !== null },
+      cookie(value)
+    );
+  }
   let reset = Date.now();
+  let budget = 60;
+  let pending = 0;
+  const attempts = new Map<string, number>();
+  function allow(input: Access) {
+    if (Date.now() - reset > 60_000) {
+      budget = 60;
+      attempts.clear();
+      reset = Date.now();
+    }
+    if (budget <= 0 || pending >= 3) {
+      return false;
+    }
+    if (input.action === "login") {
+      const name = input.name.toLowerCase();
+      const count = attempts.get(name) ?? 0;
+      if (count >= 8) {
+        return false;
+      }
+      attempts.set(name, count + 1);
+    }
+    budget -= 1;
+    pending += 1;
+    return true;
+  }
   return {
     trusted,
+    current,
     async authenticate(headers: Headers) {
-      const secret = token(headers);
-      if (!(trusted(headers) && secret && safe.test(secret))) {
-        return;
-      }
-      return await store.identify(digest(secret));
+      return (await current(headers))?.id;
     },
-    async start(headers: Headers) {
+    async start(headers: Headers, raw: unknown) {
       if (!trusted(headers)) {
-        return new Response(null, { status: 403 });
+        return reply(403);
       }
-      const response = new Headers({ "Cache-Control": "no-store" });
+      const parsed = access.safeParse(raw);
+      if (!parsed.success) {
+        return reply(400);
+      }
+      const input = parsed.data;
+      const limited = input.action !== "session" && input.action !== "logout";
+      if (limited && !allow(input)) {
+        return reply(429);
+      }
       try {
-        const secret = token(headers);
-        if (
-          secret &&
-          safe.test(secret) &&
-          (await store.identify(digest(secret)))
-        ) {
-          return new Response(null, { status: 204, headers: response });
-        }
-        if (Date.now() - reset > 60_000) {
-          budget = 60;
-          reset = Date.now();
-        }
-        if (budget <= 0) {
-          return new Response(null, { status: 429 });
-        }
-        budget -= 1;
-        const value = randomBytes(32).toString("base64url");
-        await store.issue(digest(value));
-        response.set(
-          "Set-Cookie",
-          `${key}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=7776000${secure ? "; Secure" : ""}`
-        );
-        return new Response(null, { status: 204, headers: response });
+        return await handle(headers, input);
       } catch {
-        return new Response(null, { status: 503 });
+        return reply(503);
+      } finally {
+        if (limited) {
+          pending -= 1;
+        }
       }
     },
   };

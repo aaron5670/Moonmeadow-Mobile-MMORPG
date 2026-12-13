@@ -7,6 +7,7 @@
       name="viewport"
     >
     <link href="/src/gear.css" rel="stylesheet">
+    <link href="/src/title.css" rel="stylesheet">
     <title>Moonmeadow · Mobile RPG</title>
     <link href="/src/style.css" rel="stylesheet">
     <link href="/src/quests.css" rel="stylesheet">
@@ -23,17 +24,60 @@
     <link href="/assets/moonfox-192.png" rel="icon" type="image/png">
   </head>
   <body>
-    <div id="play">
+    <section aria-label="Welcome" id="title-screen">
+      <div aria-hidden="true" id="sparks"></div>
+      <div id="opening">
+        <h1>Moonmeadow</h1>
+        <p id="welcome" role="status">Connecting…</p>
+        <div hidden id="start-new">
+          <button class="primary" id="guest" type="button">
+            Play as guest
+          </button>
+          <button id="register" type="button">Create account</button>
+          <button id="signin" type="button">Sign in</button>
+        </div>
+        <button class="primary" hidden id="continue" type="button">
+          Continue
+        </button>
+        <button hidden id="switch" type="button">Sign out</button>
+        <button hidden id="retry" type="button">Retry</button>
+      </div>
+    </section>
+    <dialog aria-labelledby="access-heading" id="access">
+      <form id="credentials">
+        <div class="topline">
+          <h1 id="access-heading">Sign in</h1>
+          <button aria-label="Close" id="dismiss" type="button">×</button>
+        </div>
+        <label id="login-label"
+          >Username<input
+            autocomplete="username"
+            id="login-name"
+            maxlength="12"
+            required
+          ></label
+        >
+        <label
+          >Password<input
+            autocomplete="current-password"
+            id="secret"
+            maxlength="128"
+            minlength="12"
+            required
+            type="password"
+          ></label
+        >
+        <p id="hint"></p>
+        <p id="access-error" role="status"></p>
+        <button class="primary" id="confirm-access" type="submit">
+          Sign in
+        </button>
+      </form>
+    </dialog>
+    <div hidden id="play">
       <main aria-label="Moonmeadow" id="game"></main>
       <div id="vitals">
-        <button
-          aria-label="Customize character"
-          disabled
-          id="edit"
-          type="button"
-        >
-          <span aria-hidden="true" id="icon"></span>
-        </button>
+        <span id="edit"><span aria-hidden="true" id="icon"></span></span>
         <div>
           <span id="stats"></span>
           <progress
@@ -130,6 +174,8 @@
       <div class="topline">
         <output id="status">Connecting…</output><span id="position"></span>
       </div>
+      <button id="account-action" type="button">Add password</button>
+      <p id="account-message" role="status"></p>
       <section aria-labelledby="audio-title" id="audio">
         <div>
           <h2 id="audio-title">Audio</h2>
@@ -206,18 +252,30 @@
         <div class="profile">
           <div class="portrait"><div id="preview"></div></div>
           <label for="nickname"
-            >Name<input
-              autocomplete="off"
+            >Username<input
+              autocomplete="username"
               id="nickname"
               maxlength="12"
+              required
               spellcheck="false"
             ></label
           >
         </div>
+        <label hidden id="password-label"
+          >Password<input
+            autocomplete="new-password"
+            id="new-password"
+            maxlength="128"
+            minlength="12"
+            placeholder="12–128 characters"
+            type="password"
+          ></label
+        >
         <div id="choices"></div>
+        <small id="permanent">Your username and look are permanent.</small>
         <div class="actions">
           <span id="feedback" role="status"></span>
-          <button id="save" type="submit">Save</button>
+          <button id="save" type="submit">Start</button>
         </div>
       </form>
     </dialog>

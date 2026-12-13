@@ -1,8 +1,15 @@
 import type { AuthContext, Client } from "@colyseus/core";
 import { Room, ServerError } from "@colyseus/core";
-import type { Direction, Inventory, Work, WorldState } from "@rpg/protocol";
+import type {
+  Appearance,
+  Direction,
+  Inventory,
+  Work,
+  WorldState,
+} from "@rpg/protocol";
 import {
   ATTACK,
+  appearance,
   blankJournal,
   COLUMNS,
   chestAt,
@@ -51,9 +58,9 @@ import {
   World,
   workIntent,
 } from "@rpg/protocol";
-import { animate, changeLook, defaults } from "./character.ts";
+import { animate, defaults } from "./character.ts";
 import { Regions } from "./chunks.ts";
-import { combat, fighter, hurt } from "./combat.ts";
+import { cancelAttack, combat, fighter, hurt } from "./combat.ts";
 import { homesteads } from "./farm.ts";
 import { gathering } from "./gathering.ts";
 import { barrier, carve, travel } from "./hollow.ts";
@@ -77,12 +84,12 @@ interface Actor extends Body {
   axis: Direction;
   client: Client;
   connected: boolean;
-  editing: boolean;
+
   expires: number;
   happyUntil: number;
   inventory: Inventory;
   inventoryTask: Promise<void> | undefined;
-  nextEdit: number;
+
   nextFarm: number;
   nextGate: number;
   nextGather: number;
@@ -132,9 +139,11 @@ export class Meadow extends Room<{ state: WorldState }> {
   private readonly harvest;
   private readonly workshop;
   private buildVersion = -1;
-  constructor(game?: Runtime) {
+  private readonly previewAuth: Runtime["auth"] | undefined;
+  constructor(game?: Runtime, previewAuth?: Runtime["auth"]) {
     super();
     this.game = game;
+    this.previewAuth = previewAuth;
     this.farms = game?.farms ?? homesteads();
     this.level = carve(game?.store.level ?? generate(worldSeed));
     this.workshop = game?.workshop ?? workshop(this.level);
@@ -192,7 +201,9 @@ export class Meadow extends Room<{ state: WorldState }> {
     });
     this.onMessage(WORK, (client, raw: unknown) => this.work(client, raw));
     this.onMessage(GATHER, (client, raw: unknown) => this.gather(client, raw));
-    this.onMessage(DRESS, (client, raw: unknown) => this.dress(client, raw));
+    this.onMessage(DRESS, (client) =>
+      client.send(DRESSED, "Character setup is permanent.")
+    );
     this.onMessage(LAMP, (client, raw: unknown) => this.light(client, raw));
     this.onMessage(READY, (client, raw: unknown) => {
       const body = this.bodies.get(client.sessionId);
@@ -249,14 +260,18 @@ export class Meadow extends Room<{ state: WorldState }> {
         body.player.meal = "";
         body.player.fedUntil = 0;
       }
-      this.combat.updateHero(body.player, body.timers, this.clock.elapsedTime);
+      const previousX = body.player.x;
+      const stepping = this.combat.updateHero(
+        body.player,
+        body.timers,
+        this.clock.elapsedTime
+      );
       if (!body.player.hp) {
         continue;
       }
-      const previousX = body.player.x;
       advance(
         body,
-        body.expires > this.clock.elapsedTime ? body.axis : 0,
+        !stepping && body.expires > this.clock.elapsedTime ? body.axis : 0,
         dt,
         this.terrain
       );
@@ -636,36 +651,6 @@ export class Meadow extends Room<{ state: WorldState }> {
       body.client.send(INVENTORY, body.inventory);
     }
   }
-  private async dress(client: Client, raw: unknown) {
-    const body = this.bodies.get(client.sessionId);
-    if (!body) {
-      return;
-    }
-    const now = this.clock.elapsedTime;
-    if (body.editing || now < body.nextEdit) {
-      client.send(DRESSED, "Try again in a moment.");
-      return;
-    }
-    body.nextEdit = now + 350;
-    const result = changeLook(body.player, this.state.players, raw);
-    if (typeof result === "string") {
-      client.send(DRESSED, result);
-      return;
-    }
-    body.editing = true;
-    const { account } = body;
-    const error =
-      this.game && account
-        ? await this.game.store.dress(account.id, account.writer, result)
-        : "";
-    body.editing = false;
-    if (!error) {
-      Object.assign(body.player, result);
-    }
-    if (body.connected) {
-      body.client.send(DRESSED, error, { afterNextPatch: true });
-    }
-  }
   private async light(client: Client, raw: unknown) {
     const body = this.bodies.get(client.sessionId);
     const now = this.clock.elapsedTime;
@@ -704,6 +689,9 @@ export class Meadow extends Room<{ state: WorldState }> {
     _options: unknown,
     context: AuthContext
   ) {
+    if (this.previewAuth) {
+      return (await this.previewAuth.current(context.headers))?.look ?? false;
+    }
     if (!this.game) {
       return true;
     }
@@ -715,7 +703,11 @@ export class Meadow extends Room<{ state: WorldState }> {
   }
   override async onJoin(client: Client, _options: unknown, auth: unknown) {
     if (!this.game) {
-      this.enter(client);
+      this.enter(
+        client,
+        undefined,
+        this.previewAuth ? appearance.parse(auth) : undefined
+      );
       return;
     }
     if (typeof auth !== "string") {
@@ -730,7 +722,7 @@ export class Meadow extends Room<{ state: WorldState }> {
       throw new ServerError(503, "Cannot restore guest");
     }
   }
-  private enter(client: Client, account?: Account) {
+  private enter(client: Client, account?: Account, preview?: Appearance) {
     const used = new Set(
       Array.from(this.bodies.values())
         .filter((entry) => entry.connected)
@@ -751,7 +743,7 @@ export class Meadow extends Room<{ state: WorldState }> {
         ? account.position
         : { x: column * TILE + TILE / 2, y: row * TILE };
     const player = new Player({
-      ...(account?.look ?? defaults(slot)),
+      ...(account?.look ?? preview ?? defaults(slot)),
       frame: 0,
       left: false,
       ...position,
@@ -768,6 +760,10 @@ export class Meadow extends Room<{ state: WorldState }> {
       edge: account?.inventory.edge ?? 0,
       lining: account?.inventory.lining ?? 0,
       swing: 0,
+      attackId: 0,
+      dashFrom: 0,
+      impactX: 0,
+      impactY: 0,
       healWait: 0,
       grounded: true,
     });
@@ -802,9 +798,9 @@ export class Meadow extends Room<{ state: WorldState }> {
       nextWork: { equip: 0, upgrade: 0, craft: 0, place: 0, pack: 0 },
       inventoryTask: undefined,
       connected: true,
-      editing: false,
+
       stride: 0,
-      nextEdit: 0,
+
       nextFarm: 0,
       nextRoute: 0,
       nextTrade: 0,
@@ -846,6 +842,7 @@ export class Meadow extends Room<{ state: WorldState }> {
     body.connected = false;
     this.state.players.delete(client.sessionId);
     body.axis = 0;
+    cancelAttack(body.player, body.timers);
     body.save?.flush().catch(() => undefined);
     this.allowReconnection(client, 12).catch(() => undefined);
   }

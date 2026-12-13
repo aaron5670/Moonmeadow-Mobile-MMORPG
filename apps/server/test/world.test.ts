@@ -42,6 +42,7 @@ import {
   WORLD_WIDTH,
   World,
 } from "@rpg/protocol";
+import { defaults } from "../src/character.ts";
 import { Regions } from "../src/chunks.ts";
 import { createGameServer } from "../src/server.ts";
 import { generate, worldSeed } from "../src/terrain.ts";
@@ -194,14 +195,14 @@ test("two clients see only server-authoritative movement and departure", {
   await until(
     () =>
       replies.length === 1 &&
-      second.state.players.get(first.sessionId)?.name === "Luna"
+      second.state.players.get(first.sessionId)?.name === "Scout1"
   );
-  assert.equal(replies[0], "");
+  assert.equal(replies[0], "Character setup is permanent.");
   const errors: string[] = [];
   second.onMessage<string>(DRESSED, (message) => errors.push(message));
   second.send(DRESS, { ...look, name: "lUnA" });
   await until(() => errors.length === 1);
-  assert.equal(errors[0], "That name is already taken.");
+  assert.equal(errors[0], "Character setup is permanent.");
   assert.equal(first.state.players.get(second.sessionId)?.name, "Scout2");
   const position = () => second.state.players.get(first.sessionId)?.x ?? -1;
   const start = WORLD_WIDTH / 2 + TILE / 2;
@@ -224,7 +225,7 @@ test("two clients see only server-authoritative movement and departure", {
   for (const client of [first, second, late]) {
     const player = client.state.players.get(first.sessionId);
     assert.ok(player);
-    for (const [key, value] of Object.entries(look)) {
+    for (const [key, value] of Object.entries(defaults(0))) {
       assert.equal(Reflect.get(player, key), value);
     }
   }
@@ -267,7 +268,7 @@ test("two clients see only server-authoritative movement and departure", {
   first.send(DRESS, { ...look, name: "Broken", frame: 8, x: 9000 });
   await until(() => replies.length === 2);
   assert.ok(replies[1]);
-  assert.equal(observed()?.name, "Luna");
+  assert.equal(observed()?.name, "Scout1");
   first.send(QUEST, { id: "mira", action: "claim", xp: 999 });
   await until(() => entries.length === 2);
   assert.ok(entries[1]?.error);
@@ -350,16 +351,29 @@ test("two clients see only server-authoritative movement and departure", {
   await until(() => guest()?.y === DEPTH);
   assert.equal(guest()?.xp, 0);
   assert.equal(bags[1]?.thorn, undefined);
-  for (let i = 0; i < 5; i += 1) {
-    second.send(MOVE, 1);
-    // biome-ignore lint/performance/noAwaitInLoops: refresh movement until the first barrier.
-    await delay(260);
-  }
+  second.send(MOVE, 1);
+  await delay(300);
+  second.send(MOVE, 1);
+  await until(() => (guest()?.x ?? 0) >= 3910);
   second.send(MOVE, 0);
-  await until(() => guest()?.x === 3948);
+  second.send(ATTACK, { dashFrom: 3910, impactX: 3968 });
+  await delay(100);
+  assert.equal(guest()?.swing, 0);
+  const dashStart = guest()?.x;
+  assert.ok(dashStart && dashStart >= 3904 && dashStart < 3936);
   second.send(HOLLOW, "open");
   second.send(ATTACK, true);
+  second.send(ATTACK, true);
   await until(() => first.state.foeHp === 2 && second.state.foeHp === 2);
+  for (const client of [first, second]) {
+    const scout = client.state.players.get(second.sessionId);
+    assert.equal(scout?.dashFrom, dashStart);
+    assert.equal(scout?.impactX, 3968);
+    assert.equal(scout?.impactY, DEPTH);
+    assert.equal(scout?.attackId, 1);
+    assert.equal(scout?.x, guest()?.x);
+    assert.ok(scout && scout.x > dashStart && scout.x <= dashStart + 32);
+  }
   assert.equal(bags[1]?.shell, undefined);
   assert.equal(first.state.stage, 0);
   const trades: string[] = [];
