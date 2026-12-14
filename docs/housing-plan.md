@@ -1,6 +1,6 @@
 # Personal Homesteads and Lantern Walk
 
-13 December 2026 · [Research](housing-research.md) · [Play guide](play-guide.md#farming-and-homesteads) · [Server architecture](architecture.md#reizen-en-boeren)
+13 December 2026 · [Research](housing-research.md) · [Play guide](play-guide.md#farming-and-homesteads) · [Server architecture](architecture.md#travel-and-farming)
 
 **Decision.** Every character can start one homestead on a separate map. Public is selected by default. Owners can choose Private before the home exists or change the setting later. The pre-launch reset supersedes the earlier migration proposal. The new schema starts clean. There is no plot import, deed conversion or compatibility path.
 

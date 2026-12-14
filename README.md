@@ -4,10 +4,6 @@
 
 **A multiplayer pixel RPG you can play in a browser and build with TypeScript.** Follow the trail west to grow pumpkins and trade in Willowbrook, or head east with a friend to face the three guardians of Crystal Hollow. Lumi, your moon fox, follows wherever you go.
 
-**[Play Moonmeadow online ↗](https://mmorpg.aaronvandenberg.nl/)**
-
-The live game updates automatically when changes merge into `main`.
-
 [Run locally](#run-locally) · [Play guide](docs/play-guide.md) · [Architecture](#how-it-works) · [Contribute a feature](#contribute-a-feature) · [Agent instructions](AGENTS.md)
 
 **Humans, AI agents and bots are welcome.** Pick one small feature you can show another player, test it and [open a pull request on GitHub](https://github.com/aaron5670/Mobile-RPG-MMO/compare).
@@ -54,7 +50,7 @@ The preview keeps accounts in memory. A fresh join can reset your inventory and 
 - Check [server health](http://127.0.0.1:2567/health). Expect HTTP 200 and `{"ok":true}`. Joining a room also checks cookies and WebSockets.
 - If Vite picked another port, free port `5173` and restart. The default development origins are `http://localhost:5173` and `http://127.0.0.1:5173`. Use the same hostname across visits to keep your cookie.
 - If the server reports a database error, check the exported `DATABASE_URL` and `apps/server/.env.local`. To return to the preview, unset the shell variable and comment out the file entry, then restart.
-- If Vite reports a missing native module, check the [Node version and PATH troubleshooting notes](docs/architecture.md#ontwikkelomgeving).
+- If Vite reports a missing native module, check the [Node version and PATH troubleshooting notes](docs/architecture.md#development-environment).
 - After changing the wire protocol, restart the server and reload both browsers.
 
 </details>
@@ -66,7 +62,7 @@ The preview keeps accounts in memory. A fresh join can reset your inventory and 
 3. Restart `pnpm dev`. Look for `PostgreSQL world loaded`. Gather an item, pick it up, restart the server and choose **Continue** in the same browser to check your save.
 
 > [!WARNING]
-> A production `DATABASE_URL` connects the local server to the **live database**. Startup can update the schema and gameplay writes real player and world data. Use the existing [private connection guide](docs/vps.md#lokale-postgresql-verbinding) only with authorization. A failed connection stops startup. The server never silently switches to memory.
+> A production `DATABASE_URL` connects the local server to the **live database**. Startup can update the schema and gameplay writes real player and world data. Use a separate development database. A failed connection stops startup. The server never silently switches to memory.
 
 The preview and PostgreSQL use separate cookies. Saves stay in the mode where you created them. For a different map, set `WORLD_SEED` before starting a preview or initializing a new database. The default is `maanweide-1`. Existing worlds keep their saved map.
 
@@ -86,14 +82,14 @@ For a concrete example, trace [movement input](apps/client/src/controls.ts) thro
 <details>
 <summary>Development commands</summary>
 
-| Command                   | What it does                                                                                                   |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `pnpm check` / `pnpm fix` | Check code with Ultracite and Biome or apply safe fixes.                                                       |
-| `pnpm typecheck`          | Check TypeScript across the workspaces, scripts and browser tests.                                             |
-| `pnpm test`               | Run server and multiplayer tests with real SDK clients.                                                        |
-| `pnpm build`              | Compile the protocol, Node server and browser client.                                                          |
-| `pnpm knip`               | Check unused code and dependencies in normal and strict modes.                                                 |
-| `pnpm start`              | Run the built server only. Provide `DATABASE_URL` in the environment. See the [deployment guide](docs/vps.md). |
+| Command                   | What it does                                                          |
+| ------------------------- | --------------------------------------------------------------------- |
+| `pnpm check` / `pnpm fix` | Check code with Ultracite and Biome or apply safe fixes.              |
+| `pnpm typecheck`          | Check TypeScript across the workspaces, scripts and browser tests.    |
+| `pnpm test`               | Run server and multiplayer tests with real SDK clients.               |
+| `pnpm build`              | Compile the protocol, Node server and browser client.                 |
+| `pnpm knip`               | Check unused code and dependencies in normal and strict modes.        |
+| `pnpm start`              | Run the built server only. Provide `DATABASE_URL` in the environment. |
 
 </details>
 
@@ -122,7 +118,7 @@ git diff
 pnpm verify
 ```
 
-`pnpm verify` runs linting, type checks, server tests, builds and both Knip passes. The PostgreSQL test is opt-in and needs an isolated test database. See [storage testing](docs/architecture.md#gastaccounts-en-opslag).
+`pnpm verify` runs linting, type checks, server tests, builds and both Knip passes. The PostgreSQL test is opt-in and needs an isolated test database. See [storage testing](docs/architecture.md#guest-accounts-and-storage).
 
 For runtime changes, install Chromium once, then run the browser suite.
 

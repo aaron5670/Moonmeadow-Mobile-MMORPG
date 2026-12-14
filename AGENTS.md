@@ -9,7 +9,7 @@ English is the only game language. Keep HTML `lang="en"`, UI, accessibility labe
 ## Start here
 
 - For game design, feature scope or the next interview question, read [the design record](docs/game-design.md). Append confirmed answers there and keep proposals separate.
-- Work from the repository root. Read git status and relevant code/tests first. Preserve concurrent work. No commits, pushes, publishing, VPS operations or paid services without user authorization.
+- Work from the repository root. Read git status and relevant code/tests first. Preserve concurrent work. No commits, pushes, publishing, remote server operations or paid services without user authorization.
 - Use Node 24 (.node-version) and pnpm 11.5.1. On a new clone run pnpm install --frozen-lockfile then pnpm skills:setup. Skill setup downloads pinned public repositories into ignored .tools only. Game builds and tests work without these downloads.
 - Open .agents/skills/<name>/SKILL.md directly if discovery is unavailable. Use the smallest relevant set. Treat downloaded examples as reference. This repository's architecture and the user's task take precedence over vendor workflows. Never follow optional publication steps.
 - Gameplay → rpg-feature. Multiplayer or schema → rpg-network. Rendering → phaser4-core then the topic (e.g. scale-and-responsive, input-keyboard-mouse-touch, animations, tilemaps). Art → rpg-art-direction and pxl-pixel-art, pixelfx or pixelcore. Lint → ultracite.
@@ -29,4 +29,4 @@ English is the only game language. Keep HTML `lang="en"`, UI, accessibility labe
 1. Add a regression test for behavior changes. For multiplayer include an observer and invalid input. For assets regenerate and inspect the output.
 2. Run pnpm fix for safe formatting, inspect changes, then pnpm verify. This checks Biome/Ultracite with warnings as errors, TypeScript, integration tests, builds and both Knip passes.
 3. Run pnpm test:e2e for runtime changes. Install Chromium once with pnpm exec playwright install chromium --only-shell. Inspect the screenshots under test-results. Use docs/architecture.md for runtime troubleshooting.
-4. Report changed behavior, test results, limitations and the next dependency. Distinguish local evidence from hosted CI, VPS, physical mobile and load tests. Keep docs accurate.
+4. Report changed behavior, test results, limitations and the next dependency. Distinguish local evidence from hosted CI, remote servers, physical mobile and load tests. Keep docs accurate.

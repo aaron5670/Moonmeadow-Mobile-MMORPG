@@ -274,7 +274,7 @@ Start with Moonmeadow. Each world could have a distinctive landscape, regional e
 
 ### Proposed technical sequence
 
-Begin with one persistent Home World on one VPS. Add connected Colyseus regions, settlements and dungeon rooms, then temporary Moon Realms. Test region transitions and measure capacity before distributing simulation across processes or machines. Later, connect additional Home Worlds and introduce shared events.
+Begin with one persistent Home World on one server. Add connected Colyseus regions, settlements and dungeon rooms, then temporary Moon Realms. Test region transitions and measure capacity before distributing simulation across processes or machines. Later, connect additional Home Worlds and introduce shared events.
 
 PostgreSQL stores the first meadow and guest accounts. Cross-process coordination, transfer rules, server capacity and rollout timing remain open.
 
@@ -405,7 +405,7 @@ Rare landmark ideas include the Upside-Down Lake, Sleeping Colossus, Endless Lib
 
 Aim for a 10–15 minute adventure playable solo or in a shared region. Two players are the smallest cooperative test. Include groups of three, four and six and test a full room. This is a proposed first release within decision 21. The larger expedition remains the milestone.
 
-**Prototype limits.** The current region has 512 × 128 tiles and 32 temporary session slots. A local SDK check verified distinct starting positions, matching overlapping chunks and synchronized movement for 32 clients. This does not establish sustained VPS capacity. Additional rooms remain separate. A browser guest can resume their appearance and grounded position. Rooms in one process share persisted terrain, lantern switches, harvests and placed objects. The backpack supports gathering, crafting tools and placing or retrieving banners, campfires and lanterns. Joining friends across instances and general terrain editing remain open.
+**Prototype limits.** The current region has 512 × 128 tiles and 32 temporary session slots. A local SDK check verified distinct starting positions, matching overlapping chunks and synchronized movement for 32 clients. This does not establish sustained server capacity. Additional rooms remain separate. A browser guest can resume their appearance and grounded position. Rooms in one process share persisted terrain, lantern switches, harvests and placed objects. The backpack supports gathering, crafting tools and placing or retrieving banners, campfires and lanterns. Joining friends across instances and general terrain editing remain open.
 
 1. **Find the cave.** Build a short trail from the meadow through a forest to a handcrafted cave entrance. Let players choose a lit path or a jumping shortcut. Make the destination readable on a phone in both orientations.
 2. **Make something useful.** Gather wood, stone and crystals into a small inventory. Craft a lantern to reveal a hidden Echo or contribute materials to repair a shared footbridge. Let players finish both routes in either order. The server validates range and costs and awards each pickup once.
