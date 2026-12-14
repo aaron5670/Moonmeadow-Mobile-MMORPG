@@ -167,8 +167,9 @@ export function marketHud(
   let ready = 0;
   let lastWait = -1;
   let messageUntil = 0;
+  const busy = () => Boolean(pending) || scene.time.now < ready;
   const submit = (deal: Trade) => {
-    if (pending || scene.time.now < ready) {
+    if (busy()) {
       alert.textContent = "Wait a moment and try again.";
       messageUntil = scene.time.now + 1200;
       return;
@@ -316,6 +317,7 @@ export function marketHud(
   );
   signal.addEventListener("abort", () => dialog.close(), { once: true });
   return {
+    busy,
     items,
     reply,
     reset,
@@ -340,12 +342,12 @@ export function marketHud(
       if (drink.disabled !== blocked) {
         drink.disabled = blocked;
       }
-      const busy = Boolean(pending) || time < ready;
-      if (panel.inert !== busy) {
-        panel.inert = busy;
+      const trading = busy();
+      if (panel.inert !== trading) {
+        panel.inert = trading;
       }
-      if (leave.disabled !== busy) {
-        leave.disabled = busy;
+      if (leave.disabled !== trading) {
+        leave.disabled = trading;
       }
     },
   };

@@ -1,6 +1,7 @@
 import type { Player, Slime, WorldState } from "@rpg/protocol";
 import { ATTACK, ELITE_HP, HEAL, maxHealth, SLIME_HP } from "@rpg/protocol";
 import Phaser from "phaser";
+import { Motion } from "./motion";
 
 type Hero = InstanceType<typeof Player>;
 const sheets = {
@@ -179,9 +180,16 @@ function slimeView(scene: Phaser.Scene, elite: boolean) {
   let hp = 0;
   let recoilUntil = 0;
   let drop = false;
+  const motion = new Motion();
   return {
-    draw(slime: InstanceType<typeof Slime>, time: number) {
-      const { x, y } = slime;
+    draw(
+      slime: InstanceType<typeof Slime>,
+      time: number,
+      stamp: number,
+      playTime: number
+    ) {
+      motion.push(slime.x, slime.y, stamp);
+      const { x, y } = motion.sample(playTime);
       if (hp > slime.hp) {
         recoilUntil = time + 155;
       }
@@ -280,7 +288,12 @@ export function combatHud(
     stats.textContent = "";
   };
   signal.addEventListener("abort", reset, { once: true });
-  function drawSlimes(world: WorldState, self: Hero, time: number) {
+  function drawSlimes(
+    world: WorldState,
+    self: Hero,
+    time: number,
+    playTime: number
+  ) {
     for (const [key, slime] of world.slimes) {
       if (
         Math.abs(slime.x - self.x) > 250 ||
@@ -295,17 +308,17 @@ export function combatHud(
         view = slimeView(scene, slime.elite);
         views.set(key, view);
       }
-      view.draw(slime, time);
+      view.draw(slime, time, world.simulationMs, playTime);
     }
   }
   return {
     reset,
-    draw(world: WorldState, self: Hero, time: number) {
+    draw(world: WorldState, self: Hero, time: number, playTime: number) {
       if (attack.hidden !== world.home) {
         attack.hidden = world.home;
       }
       if (!world.home) {
-        drawSlimes(world, self, time);
+        drawSlimes(world, self, time, playTime);
       }
       const label = `${self.hp} HP · ${self.xp} XP`;
       const maximum = maxHealth(self);

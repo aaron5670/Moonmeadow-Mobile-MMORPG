@@ -331,6 +331,16 @@ export class Landscape {
     this.active.get(key)?.();
     this.active.delete(key);
   }
+  ready(x: number, y: number) {
+    return this.chunks.has(`${Math.floor(x / SPAN)},${Math.floor(y / SPAN)}`);
+  }
+  readonly tile = (column: number, row: number) => {
+    const chunk = this.chunks.get(
+      `${Math.floor(column / CHUNK)},${Math.floor(row / CHUNK)}`
+    );
+    // Never predict into a region that has not arrived yet.
+    return chunk?.tiles[(row % CHUNK) * CHUNK + (column % CHUNK)] ?? "1";
+  };
   target(player: { x: number; y: number; grounded: boolean }) {
     if (!player.grounded) {
       return;

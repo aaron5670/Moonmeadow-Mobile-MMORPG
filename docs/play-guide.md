@@ -114,12 +114,12 @@ The final chest awards 60 XP and Bloomthorn, a blade with 8 base damage. Each gu
 
 ## The First Moonfall
 
-Choose **Map → Whispering Forest** from the surface. Tap the nearby action or press **R**. You can finish alone or with friends. Bring a weapon if you have one.
+Choose **Map → Whispering Forest** from the surface. Tap the nearby action or press **R**. You can see other travelers in the forest. Each player builds their own bridge and fights their own Starwarden. Bring a weapon if you have one.
 
 1. **Meet Lumi at the berry bush.** Share berries, then head right. The Moonfall page in your journal (**Q**) shows your bond with Lumi and the clues you’ve found.
-2. **Rebuild the cedar bridge.** Follow the gold arrow to the logs. Tap **Pick up beam** or press **R**, then walk right to the first lantern and choose **Place beam**. Repeat until the bridge is complete. If you already have wood, you can choose **Use 1 wood** at the lantern or pick up a free beam instead. Each of the three spans stays in place for everyone. If the bridge is open, cross it.
+2. **Rebuild the cedar bridge.** Follow the gold arrow to the logs. Tap **Pick up beam** or press **R**, then walk right to the first lantern and choose **Place beam**. Repeat until the bridge is complete. If you already have wood, you can choose **Use 1 wood** at the lantern or pick up a free beam instead. Your map shows how many of the three sections you have built. If you helped build the old shared bridge, your own sections count.
 3. **Listen for an Echo.** Play with Lumi at the waterfall. Follow the fox east and jump onto the teal ledge. Listen to the Echo for a moon shard and a permanent **Bell Moonstone** shortcut on your map.
-4. **Ring the star bell.** Everyone on the server sees the Moonfall. The Starwarden appears after the shower. Attack from close range and jump at **Jump now!** to dodge the shockwave. Heal between attacks. The guardian has 22 HP and retreats after two minutes if undefeated. You can ring the bell again after a retreat.
-5. **Collect the fragment.** After a victory, everyone has three minutes to reach the crystal east of the bell, including late arrivals. Claim once per event for 15 gold, a moon shard and permanent access to the Starwarden mantle and Starbloom. The bell becomes available again when the glow fades.
+4. **Ring the star bell.** Your Starwarden appears after the shower. Only your attacks damage it, and its shockwaves can only hit you. Attack from close range and jump at **Jump now!** to dodge the shockwave. Heal between attacks. The guardian has 22 HP and retreats after two minutes if undefeated. You can ring the bell again after a retreat.
+5. **Collect the fragment.** After you win, you have three minutes to reach the crystal east of the bell. Collect it before ending your session. Claim once per event for 15 gold, a moon shard and permanent access to the Starwarden mantle and Starbloom. The bell becomes available again when the glow fades.
 
 Equip the mantle in **Backpack → Gear** for 10 defense. Bring two moon shards to the bell and choose **Craft Starlight**. To display the lamp and Starbloom, choose **Map → Return to Moonmeadow**, visit your homestead and open **Furniture** inside your cottage. Visitors can see both pieces.

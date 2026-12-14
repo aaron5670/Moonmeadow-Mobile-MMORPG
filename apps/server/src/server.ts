@@ -9,16 +9,14 @@ import { HOME_ROOM, ROOM } from "@rpg/protocol";
 import { homeRoom } from "./homestead.ts";
 import { Housing } from "./housing.ts";
 import { Meadow } from "./meadow.ts";
-import { Moonfall } from "./moonfall.ts";
 import type { Runtime } from "./runtime.ts";
 
 export function createGameServer(game?: Runtime, preview?: Runtime["auth"]) {
   const auth = game?.auth ?? preview;
-  const event = new Moonfall(game?.store);
   const housing = new Housing(game, preview);
   class Region extends Meadow {
     constructor() {
-      super(game, housing, event);
+      super(game, housing);
     }
   }
   return defineServer({
@@ -32,7 +30,7 @@ export function createGameServer(game?: Runtime, preview?: Runtime["auth"]) {
     }),
     rooms: {
       [ROOM]: defineRoom(Region),
-      [HOME_ROOM]: defineRoom(homeRoom(housing, event)),
+      [HOME_ROOM]: defineRoom(homeRoom(housing)),
     },
     routes: createRouter({
       health: createEndpoint("/health", { method: "GET" }, () =>

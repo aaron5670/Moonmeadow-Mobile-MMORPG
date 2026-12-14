@@ -120,12 +120,12 @@ export class Avatar {
       )
       .setAngle(dir * pose.angle);
   }
-  private companion(player: InstanceType<typeof Player>) {
-    const pet = this.petMotion.sample(
-      player.foxX,
-      player.foxY,
-      this.fox.scene.time.now
-    );
+  record(player: InstanceType<typeof Player>, stamp: number) {
+    this.motion.push(player.x, player.y, stamp);
+    this.petMotion.push(player.foxX, player.foxY, stamp);
+  }
+  private companion(player: InstanceType<typeof Player>, playTime: number) {
+    const pet = this.petMotion.sample(playTime);
     const rest = player.foxRest && !player.happy;
     const wave = Math.sin(this.fox.scene.time.now * 0.016);
     const lift = player.happy ? Math.abs(wave) * 6 : Math.max(0, wave) * 2;
@@ -138,9 +138,10 @@ export class Avatar {
   sync(
     player: InstanceType<typeof Player>,
     camera: Phaser.Cameras.Scene2D.Camera,
-    placed: Nameplate[]
+    placed: Nameplate[],
+    playTime: number
   ) {
-    this.companion(player);
+    this.companion(player, playTime);
     const inView =
       Math.abs(this.motion.x - camera.midPoint.x) <
         camera.width / (2 * camera.zoom) + 14 &&

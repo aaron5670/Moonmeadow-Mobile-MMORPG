@@ -146,9 +146,15 @@ export function workshopHud(
         pack.disabled = false;
       }
       const item = BUILDINGS.find((key) => key === value);
-      pack.hidden = !(editable && item);
+      const hidden = !(editable && item);
+      if (pack.hidden !== hidden) {
+        pack.hidden = hidden;
+      }
       if (item) {
-        pack.textContent = `Pack up ${names[item].toLowerCase()}`;
+        const label = `Pack up ${names[item].toLowerCase()}`;
+        if (pack.textContent !== label) {
+          pack.textContent = label;
+        }
       }
     },
     reply(error: string) {

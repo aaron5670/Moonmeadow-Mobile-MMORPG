@@ -1,4 +1,4 @@
-import type { Inventory, WorldState } from "@rpg/protocol";
+import type { Inventory, MoonState } from "@rpg/protocol";
 import { DEPTH, forest } from "@rpg/protocol";
 import type Phaser from "phaser";
 import { bridge } from "./bridge";
@@ -85,7 +85,7 @@ function sentry(scene: Phaser.Scene, layer: Phaser.GameObjects.Layer) {
   layer.add([zone, warden]);
   let hp = 0;
   let wave = "";
-  return (state: WorldState, beat: number, motion: boolean) => {
+  return (state: MoonState, beat: number, motion: boolean) => {
     if (hp > 0 && !state.keeper && motion) {
       flash(scene, "mana-burst", forest.guardian, DEPTH);
     }
@@ -113,7 +113,7 @@ export function woodland(scene: Phaser.Scene) {
   return {
     destroy: () => layer.destroy(),
     update(
-      state: WorldState,
+      state: MoonState,
       bag: Inventory,
       time: number,
       motion: boolean,
@@ -121,7 +121,7 @@ export function woodland(scene: Phaser.Scene) {
     ) {
       const t = motion ? time : 0;
       const beat = Math.sin(t / 350);
-      crossing(view, state.bridge, bag, time, motion);
+      crossing(view, bag.built ?? 0, bag, time, motion);
       const bright = state.phase === "afterglow";
       star
         .setVisible(bright || state.keeper > 0)

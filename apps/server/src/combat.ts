@@ -22,7 +22,7 @@ import {
   WORLD_WIDTH,
 } from "@rpg/protocol";
 import { hollow } from "./hollow.ts";
-import type { Moonfall } from "./moonfall.ts";
+import { Moonfall } from "./moonfall.ts";
 import { clearRun } from "./physics.ts";
 import type { Terrain } from "./terrain.ts";
 
@@ -49,13 +49,15 @@ interface Timers {
   healAt: number;
   hitAt: number;
   immune: number;
+  moon: Moonfall;
   nextAttack: number;
   power: number;
   revive: number;
 }
 
-export function fighter(): Timers {
+export function fighter(moon = new Moonfall()): Timers {
   return {
+    moon,
     dash: undefined,
     power: 1,
     nextAttack: 0,
@@ -172,7 +174,7 @@ function chase(nest: Nest, hero: Hero | undefined, now: number, dt: number) {
   );
 }
 
-export function combat(world: WorldState, terrain: Terrain, event?: Moonfall) {
+export function combat(world: WorldState, terrain: Terrain) {
   const all = nests(world, terrain);
   const dungeon = hollow(world);
   function attack(hero: Hero, timers: Timers, now: number) {
@@ -180,7 +182,7 @@ export function combat(world: WorldState, terrain: Terrain, event?: Moonfall) {
       return;
     }
     const victim = target(all, hero, MOONSTEP_REACH);
-    const x = aim(world, hero, victim);
+    const x = aim(world, hero, victim, timers.moon);
     const left = !inside(hero) && (x === undefined ? hero.left : x < hero.x);
     hero.left = left;
     hero.swing = left ? -1 : 1;
@@ -213,9 +215,10 @@ export function combat(world: WorldState, terrain: Terrain, event?: Moonfall) {
   function strike(hero: Hero, timers: Timers, now: number) {
     const { dash } = timers;
     if (dash) {
-      const alive = dash.nest
-        ? dash.nest.slime.hp > 0
+      const active = inForest(hero)
+        ? timers.moon.view(world.epoch).keeper > 0
         : world.stage === dash.stage;
+      const alive = dash.nest ? dash.nest.slime.hp > 0 : active;
       if (!(hero.grounded && alive)) {
         // Cancel travel and contact, keeping swing as the cooldown indicator.
         timers.dash = undefined;
@@ -234,7 +237,7 @@ export function combat(world: WorldState, terrain: Terrain, event?: Moonfall) {
     timers.hitAt = 0;
     timers.dash = undefined;
     if (inForest(hero)) {
-      event?.hit(hero, timers.power, world.epoch);
+      timers.moon.hit(hero, timers.power, world.epoch);
     } else if (inside(hero)) {
       dungeon.hit(hero, timers.power);
     } else {
@@ -362,10 +365,15 @@ export function hurt(
   }
 }
 
-function aim(world: WorldState, hero: Hero, victim: Nest | undefined) {
+function aim(
+  world: WorldState,
+  hero: Hero,
+  victim: Nest | undefined,
+  moon: Moonfall
+) {
   const foe = inside(hero) && hero.y === DEPTH ? ROOMS[world.stage] : undefined;
   const x =
-    inForest(hero) && world.keeper
+    inForest(hero) && moon.view(world.epoch).keeper
       ? forest.guardian
       : (foe?.x ?? victim?.slime.x);
   return x;

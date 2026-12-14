@@ -410,7 +410,6 @@ test("isolated PostgreSQL guest, stale writer protection and world recovery", {
       );
       const contribution = {
         bag: { ...returned.inventory, built: 1, bond: 1 },
-        bridge: 0,
       };
       assert.equal(
         await restored.workshop.save(first, beam, contribution),
@@ -418,14 +417,26 @@ test("isolated PostgreSQL guest, stale writer protection and world recovery", {
       );
       assert.ok(await restored.workshop.save(returned, beam, contribution));
       assert.equal(
-        await restored.workshop.save(returned, contribution.bag, {
-          bag: beam,
-          bridge: 0,
-        }),
+        await restored.workshop.save(returned, beam, contribution),
         false
       );
+      // A second traveler can build the same span independently.
+      assert.ok(
+        await restored.workshop.save(visitor, visitor.inventory, {
+          bag: { timber: 1 },
+        })
+      );
+      assert.ok(
+        await restored.workshop.save(
+          visitor,
+          { timber: 1 },
+          { bag: { built: 1 } }
+        )
+      );
       const persisted = await storage(tx, schema);
-      assert.equal(persisted.level.bridge, 1);
+      assert.deepEqual(await persisted.gathering.inventory(visitorId), {
+        built: 1,
+      });
       assert.deepEqual(
         await persisted.gathering.inventory(id),
         contribution.bag

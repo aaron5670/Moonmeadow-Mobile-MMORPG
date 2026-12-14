@@ -37,6 +37,20 @@ export const forest = {
 };
 export const spans = 3;
 export const keeperHp = 22;
+export const MOON_STATE = "moonState";
+export const moonState = z.strictObject({
+  phase: z.enum(["quiet", "falling", "battle", "afterglow"]),
+  starTime: z.int().nonnegative(),
+  keeper: z.int().min(0).max(keeperHp),
+  wave: z.enum(["", "jump", "strike"]),
+});
+export type MoonState = z.infer<typeof moonState>;
+export const quietMoon: MoonState = {
+  phase: "quiet",
+  starTime: 0,
+  keeper: 0,
+  wave: "",
+};
 export function inForest(hero: { x: number; y: number }) {
   return hero.y > 119 * 16 && hero.x >= forest.start && hero.x < forest.end;
 }

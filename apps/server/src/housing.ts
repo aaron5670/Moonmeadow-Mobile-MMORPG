@@ -11,6 +11,7 @@ import {
 } from "@rpg/protocol";
 import type { HomeRecord, HomeStore } from "./home-storage.ts";
 import { memoryHomes } from "./home-storage.ts";
+import type { Moonfall } from "./moonfall.ts";
 import type { Runtime } from "./runtime.ts";
 import { ownership } from "./saves.ts";
 import type { Store } from "./storage.ts";
@@ -22,6 +23,7 @@ export interface Journey {
   healAt: number;
   hp: number;
   meal: string;
+  moon: Moonfall;
   potionAt: number;
   routeAt: number;
 }

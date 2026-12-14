@@ -124,14 +124,14 @@ export function mapView(
   const expedition = part("section", "");
   expedition.className = "expedition";
   const hint =
-    state.bridge < spans
-      ? `Cedar bridge · ${state.bridge}/${spans} spans`
-      : "Cedar bridge · Open";
+    (bag.built ?? 0) < spans
+      ? `Your bridge · ${bag.built ?? 0}/${spans} spans`
+      : "Your bridge · Open";
   expedition.append(
     part("h2", "The First Moonfall"),
     routeRow("skyshard", "Whispering Forest", hint, () => go("forest"))
   );
-  if (bag.echo) {
+  if (bag.echo && bag.built === spans) {
     expedition.append(
       routeRow("belfry", "Bell Moonstone", "Travel straight to the ruins", () =>
         go("moonstone")

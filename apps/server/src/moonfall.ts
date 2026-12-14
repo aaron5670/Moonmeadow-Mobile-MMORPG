@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import type { Inventory, MoonIntent, Player, WorldState } from "@rpg/protocol";
+import type { Inventory, MoonIntent, MoonState, Player } from "@rpg/protocol";
 import {
   beside,
   DEPTH,
@@ -7,6 +7,7 @@ import {
   inForest,
   keeperHp,
   MELEE_REACH,
+  quietMoon,
   spans,
 } from "@rpg/protocol";
 import type { Writer } from "./harvest-storage.ts";
@@ -127,18 +128,17 @@ function change(
   }
 }
 
-// One director for all meadow and home rooms on this server. Seconds are
-// server epoch time, so empty rooms need no timers and late joins catch up.
+// One encounter per traveler. Server epoch seconds keep the same deadlines
+// across short reconnects and homestead transfers.
 export class Moonfall {
   private readonly store: Store | undefined;
-  private building = false;
-  private bridge: number;
+  private current = quietMoon;
+  private lastWave = 0;
   private started = 0;
   private cleared = 0;
   private hp = 0;
   constructor(store?: Store) {
     this.store = store;
-    this.bridge = store?.level.bridge ?? 0;
   }
   private phase(now: number) {
     if (this.started === 0) {
@@ -152,27 +152,49 @@ export class Moonfall {
     }
     return now < this.started + 124 ? "battle" : "quiet";
   }
-  sync(state: WorldState, now: number) {
-    state.bridge = this.bridge;
-    state.phase = this.phase(now);
-    state.starTime = this.started;
-    state.keeper = state.phase === "battle" ? this.hp : 0;
-    state.wave = "";
-    if (state.keeper) {
-      const beat = (now - this.started - 4) % 5;
-      if (beat >= 3.55 && beat < 4) {
-        state.wave = "jump";
-      }
-      if (beat >= 4 && beat < 4.4) {
-        state.wave = "strike";
-      }
+  private warning(now: number) {
+    const beat = (now - this.started - 4) % 5;
+    if (beat >= 3.55 && beat < 4) {
+      return "jump";
     }
+    if (beat >= 4 && beat < 4.4) {
+      return "strike";
+    }
+    return "";
   }
-  limit(hero: Hero, now: number) {
+  // Reuse a snapshot until a visible change needs sending to this client.
+  view(now: number): MoonState {
+    const phase = this.phase(now);
+    const keeper = phase === "battle" ? this.hp : 0;
+    const wave = phase === "battle" ? this.warning(now) : "";
+    const prev = this.current;
+    if (
+      prev.phase !== phase ||
+      prev.keeper !== keeper ||
+      prev.wave !== wave ||
+      prev.starTime !== this.started
+    ) {
+      this.current = { phase, keeper, wave, starTime: this.started };
+    }
+    return this.current;
+  }
+  shockwave(hero: Hero, now: number) {
+    const second = Math.floor(now);
+    if (this.lastWave === second || this.view(now).wave !== "strike") {
+      return false;
+    }
+    this.lastWave = second;
+    return (
+      inForest(hero) &&
+      hero.grounded &&
+      Math.abs(hero.x - forest.guardian) <= 84
+    );
+  }
+  limit({ player: hero, inventory }: Traveler, now: number) {
     if (!inForest(hero)) {
       return;
     }
-    if (this.bridge < spans) {
+    if ((inventory.built ?? 0) < spans) {
       hero.x = Math.min(hero.x, forest.bridge + 16);
     } else if (this.phase(now) === "battle" && hero.x < forest.guardian) {
       hero.x = Math.min(hero.x, forest.guardian - 20);
@@ -209,7 +231,8 @@ export class Moonfall {
         ? "Move closer to the bell."
         : "Move closer to the trail marker.";
     }
-    if (sites[action] > forest.bridge && this.bridge < spans) {
+    const bridge = inventory.built ?? 0;
+    if (sites[action] > forest.bridge && bridge < spans) {
       return "Finish the bridge first.";
     }
     const phase = this.phase(now);
@@ -225,43 +248,24 @@ export class Moonfall {
     if (action === "claim" && phase !== "afterglow") {
       return "Defeat the Starwarden first.";
     }
-    if (action === "build" && this.building) {
-      return "Someone is securing a beam. Try again.";
-    }
     const bag = { ...inventory };
-    const message = change(bag, action, this.bridge, this.started);
+    const message = change(bag, action, bridge, this.started);
     if (isDeepStrictEqual(bag, inventory)) {
       return message;
     }
-    return await this.commit(actor, bag, message, action === "build");
+    return await this.commit(actor, bag, message);
   }
-  private async commit(
-    actor: Traveler,
-    bag: Inventory,
-    message: string,
-    adding: boolean
-  ) {
+  private async commit(actor: Traveler, bag: Inventory, message: string) {
     const { account, inventory } = actor;
-    if (adding) {
-      this.building = true;
+    if (
+      this.store &&
+      !(
+        account && (await this.store.workshop.save(account, inventory, { bag }))
+      )
+    ) {
+      return "Could not save your discovery. Reconnect and try again.";
     }
-    try {
-      const next = adding ? { bag, bridge: this.bridge } : { bag };
-      if (
-        this.store &&
-        !(account && (await this.store.workshop.save(account, inventory, next)))
-      ) {
-        return "Could not save your discovery. Reconnect and try again.";
-      }
-      if (adding) {
-        this.bridge += 1;
-      }
-      actor.inventory = bag;
-      return message;
-    } finally {
-      if (adding) {
-        this.building = false;
-      }
-    }
+    actor.inventory = bag;
+    return message;
   }
 }

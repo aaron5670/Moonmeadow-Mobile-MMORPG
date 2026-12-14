@@ -158,7 +158,7 @@ function stones(scene: Phaser.Scene) {
 
 export function questHud(
   scene: Phaser.Scene,
-  enter: (id: Villager) => void,
+  market: { busy: () => boolean; enter: (id: Villager) => void },
   send: (intent: QuestIntent) => void,
   signal: AbortSignal
 ) {
@@ -172,6 +172,7 @@ export function questHud(
   let book = blankJournal();
   let bag: Inventory = {};
   let selected: Villager | undefined;
+  let visit: HTMLButtonElement | undefined;
   let showTrail = false;
   let hint = false;
   let available = false;
@@ -289,6 +290,7 @@ export function questHud(
     const bar = header(count);
     dialog.classList.toggle("overview", !selected);
     dialog.replaceChildren(bar);
+    visit = undefined;
     if (error) {
       dialog.append(textNode("p", error));
     }
@@ -297,10 +299,11 @@ export function questHud(
     } else if (selected) {
       const id = selected;
       if (canTalk(id)) {
-        const visit = button(`Enter ${shops[id].title}`, () => {
+        visit = button(`Enter ${shops[id].title}`, () => {
           close();
-          enter(id);
+          market.enter(id);
         });
+        visit.disabled = market.busy();
         visit.className = "visit";
         dialog.append(visit);
       }
@@ -431,6 +434,8 @@ export function questHud(
         } else if (range !== current) {
           range = current;
           render();
+        } else if (visit && visit.disabled !== market.busy()) {
+          visit.disabled = market.busy();
         }
       }
       for (const npc of npcs) {

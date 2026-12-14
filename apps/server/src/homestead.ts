@@ -8,8 +8,8 @@ import type {
 } from "@rpg/protocol";
 import {
   ATTACK,
+  advance,
   DOOR,
-  direction,
   doorIntent,
   EVICTED,
   FARM,
@@ -23,8 +23,10 @@ import {
   HOUSEHOLD,
   homeIntent,
   INVENTORY,
+  indoorGround,
   JOURNAL,
   JUMP,
+  jump,
   MOVE,
   PET,
   Player,
@@ -34,6 +36,7 @@ import {
   ROOM_Y,
   roomAt,
   roomCenter,
+  STEP_MS,
   STREAM,
   standingTile,
   TRAVELLED,
@@ -46,15 +49,14 @@ import {
 import { z } from "zod";
 import { animate } from "./character.ts";
 import { clearing, clearingSky, ground } from "./clearing.ts";
-import { contents, displayCottage, indoorGround } from "./cottage.ts";
+import { contents, displayCottage } from "./cottage.ts";
 import type { GardenData } from "./farm.ts";
 import { cultivate, furnish } from "./farm.ts";
 import type { HomeRecord } from "./home-storage.ts";
 import type { Housing, Journey } from "./housing.ts";
 import { reject, reply, unavailable } from "./housing.ts";
 import { dayTick, followFox } from "./life.ts";
-import type { Moonfall } from "./moonfall.ts";
-import { advance, jump } from "./physics.ts";
+import { acceptMove } from "./physics.ts";
 
 interface Resident {
   axis: Direction;
@@ -76,7 +78,6 @@ interface Resident {
   vy: number;
 }
 
-const step = 1000 / 30;
 function arrive(trip: Journey, spawn: number) {
   const { account, hp, meal, fedUntil } = trip;
   return new Player({
@@ -103,6 +104,8 @@ function arrive(trip: Journey, spawn: number) {
     dashFrom: 0,
     impactX: 0,
     impactY: 0,
+    moveId: 0,
+    vy: 0,
     healWait: 0,
   });
 }
@@ -114,18 +117,14 @@ function unpack(resident: Resident): Journey {
   };
 }
 
-export function homeRoom(housing: Housing, event: Moonfall) {
+export function homeRoom(housing: Housing) {
   return class Homestead extends Room<{ state: WorldState }> {
     override state = new World({
       home: true,
-      bridge: 0,
-      phase: "quiet",
-      starTime: 0,
-      keeper: 0,
-      wave: "",
       lights: 0,
       revision: 0,
       tick: dayTick(Date.now()),
+      simulationMs: 0,
       epoch: Math.floor(Date.now() / 1000),
       skyline: clearingSky,
       stage: 0,
@@ -136,7 +135,7 @@ export function homeRoom(housing: Housing, event: Moonfall) {
     });
     override maxClients = 8;
     override maxMessagesPerSecond = 30;
-    override patchRate = step;
+
     override seatReservationTimeout = 10;
 
     private readonly residents = new Map<string, Resident>();
@@ -154,7 +153,6 @@ export function homeRoom(housing: Housing, event: Moonfall) {
       return housing.authenticate(context.headers).catch(() => false);
     }
     override async onCreate(options: unknown) {
-      event.sync(this.state, Date.now() / 1000);
       const { id } = z.object({ id: z.uuid() }).parse(options);
       await this.setPrivate(true);
       this.record = await housing.store.get(id);
@@ -170,10 +168,8 @@ export function homeRoom(housing: Housing, event: Moonfall) {
       });
       this.onMessage(MOVE, (client, raw: unknown) => {
         const actor = this.residents.get(client.sessionId);
-        const axis = direction.safeParse(raw);
-        if (actor?.connected && axis.success) {
-          actor.axis = axis.data;
-          actor.expires = this.clock.elapsedTime + 400;
+        if (actor?.connected && actor.player.hp) {
+          acceptMove(actor, raw, this.clock.elapsedTime);
         }
       });
       this.onMessage(JUMP, (client, raw: unknown) => {
@@ -202,13 +198,18 @@ export function homeRoom(housing: Housing, event: Moonfall) {
       this.onMessage(WORK, (client, raw: unknown) =>
         this.change(client, raw, true)
       );
-      this.setSimulationInterval((dt) => this.step(dt), step);
+      this.setTimestep((dt) => {
+        this.step(dt);
+        this.state.simulationMs = this.clock.elapsedTime;
+        this.broadcastPatch();
+      }, STEP_MS);
+      // Disable the independent patch timer after installing the simulation clock.
+      this.patchRate = null;
     }
     private step(dt: number) {
       const now = Date.now();
       this.state.tick = dayTick(now);
       this.state.epoch = Math.floor(now / 1000);
-      event.sync(this.state, now / 1000);
       for (const actor of this.residents.values()) {
         if (!actor.connected) {
           continue;
@@ -226,6 +227,7 @@ export function homeRoom(housing: Housing, event: Moonfall) {
           terrain,
           HOME_WIDTH
         );
+        actor.player.vy = actor.vy;
         animate(actor, old, this.clock.elapsedTime);
         followFox(actor.player, terrain, dt, old, HOME_WIDTH);
         actor.player.happy = this.clock.elapsedTime < actor.happyUntil;

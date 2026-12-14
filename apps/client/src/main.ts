@@ -3,6 +3,7 @@ import type {
   Direction,
   Inventory,
   JournalUpdate,
+  Player,
   WindowUpdate,
   WorldState,
 } from "@rpg/protocol";
@@ -21,14 +22,16 @@ import {
   homeReply,
   household,
   INVENTORY,
+  indoorGround,
   inForest,
   inside,
   JOURNAL,
-  JUMP,
   LAMP,
   lampOn,
+  MOON_STATE,
   MOONFALL,
   MOVE,
+  moonState,
   nearLamp,
   PET,
   QUEST,
@@ -36,6 +39,7 @@ import {
   REPLACED,
   ROOM,
   ROOM_Y,
+  ROOMS,
   ROUTE,
   ROUTED,
   ROWS,
@@ -79,6 +83,8 @@ import { livingWorld } from "./life";
 import { marketHud } from "./market";
 import { moonfallView } from "./moonfall";
 import { opening } from "./opening";
+import { Playback } from "./playback";
+import { Prediction } from "./prediction";
 import { questHud } from "./quests";
 import { scenery } from "./scenery";
 import { showIcon } from "./wardrobe";
@@ -134,10 +140,12 @@ class MeadowScene extends Phaser.Scene {
   private readonly placed: Nameplate[] = [];
   private room: GameRoom | undefined;
   private readonly lifetime = new AbortController();
-  private readonly axis = controls(
-    () => this.room?.send(JUMP, true),
-    this.lifetime.signal
-  );
+  private readonly prediction = new Prediction();
+  private playback = new Playback();
+  private leap = false;
+  private readonly axis = controls(() => {
+    this.leap = Boolean(this.room && !this.switching);
+  }, this.lifetime.signal);
   private readonly inventory = inventoryHud(
     (node, drop) => this.room?.send(GATHER, { node, drop }),
     () => this.audio?.play("gather"),
@@ -203,7 +211,10 @@ class MeadowScene extends Phaser.Scene {
     });
   }
   create() {
-    this.cameras.main.setBounds(0, 0, WORLD_WIDTH, ROWS * TILE);
+    // Keep nearest-neighbor textures without flooring world coordinates in Canvas.
+    this.cameras.main
+      .setRoundPixels(false)
+      .setBounds(0, 0, WORLD_WIDTH, ROWS * TILE);
     this.background = scenery(this);
     this.combat = combatHud(
       this,
@@ -225,7 +236,7 @@ class MeadowScene extends Phaser.Scene {
     );
     this.quests = questHud(
       this,
-      this.market.enter,
+      this.market,
       (intent) => this.room?.send(QUEST, intent),
       this.lifetime.signal
     );
@@ -297,6 +308,9 @@ class MeadowScene extends Phaser.Scene {
     this.bind(room, false);
   }
   private clearMap() {
+    this.prediction.reset();
+    this.leap = false;
+    this.playback = new Playback();
     this.room = undefined;
     this.axis.clear();
     this.audio?.reset();
@@ -415,6 +429,12 @@ class MeadowScene extends Phaser.Scene {
       this.targetX = Number.NaN;
       position.setAttribute("data-chunks", update.keep.join(" "));
     });
+    listen<unknown>(MOON_STATE, (value) => {
+      const parsed = moonState.safeParse(value);
+      if (parsed.success) {
+        this.eventView?.encounter(parsed.data);
+      }
+    });
     listen<string>(TRAIL, (text) => this.eventView?.notice(text));
     listen<string>(FARMED, (err) => {
       const action = this.atlas?.farmed(err);
@@ -455,8 +475,17 @@ class MeadowScene extends Phaser.Scene {
       if (!current()) {
         return;
       }
+      const now = performance.now();
+      this.playback.receive(world.simulationMs, now);
+      for (const [id, avatar] of this.avatars) {
+        const player = world.players.get(id);
+        if (player) {
+          avatar.record(player, world.simulationMs);
+        }
+      }
       const self = world.players.get(room.sessionId);
       if (self) {
+        this.prediction.confirm(self, world.simulationMs, now);
         this.audio?.sync(world, self);
         this.inventory.sync(self);
       }
@@ -607,10 +636,16 @@ class MeadowScene extends Phaser.Scene {
     }
     this.terrain?.show(x, y, width, height);
   }
-  private avatar(id: string, local: boolean) {
+  private avatar(
+    id: string,
+    local: boolean,
+    player: InstanceType<typeof Player>,
+    stamp: number
+  ) {
     let avatar = this.avatars.get(id);
     if (!avatar) {
       avatar = new Avatar(this, local, () => this.room?.send(PET, true));
+      avatar.record(player, stamp);
       this.avatars.set(id, avatar);
     }
     return avatar;
@@ -647,6 +682,34 @@ class MeadowScene extends Phaser.Scene {
 
     return insideRoom;
   }
+  private positionLocal(
+    self: InstanceType<typeof Player>,
+    view: Avatar["motion"],
+    world: WorldState,
+    time: number,
+    playTime: number,
+    insideRoom: number
+  ) {
+    if (!self.hp || self.dashFrom || !this.terrain?.ready(self.x, self.y)) {
+      this.prediction.reset();
+      view.sample(playTime);
+    } else {
+      this.prediction.draw(
+        view,
+        self,
+        time,
+        insideRoom ? indoorGround : this.terrain.tile,
+        world.home ? HOME_WIDTH : WORLD_WIDTH
+      );
+      const foe = ROOMS[world.stage];
+      if (foe && inside(self)) {
+        view.x = Math.min(view.x, foe.x - 20);
+      }
+      if (inForest(self)) {
+        view.x = this.eventView?.limit(view.x) ?? view.x;
+      }
+    }
+  }
   override update(time: number, delta: number) {
     const { room } = this;
     if (!room) {
@@ -656,6 +719,8 @@ class MeadowScene extends Phaser.Scene {
     const self = players.get(room.sessionId);
     const camera = this.cameras.main;
     const insideRoom = this.prepareView(room);
+    const playTime = this.playback.at(time);
+    this.move(room, time);
     this.placed.length = 0;
     if (self) {
       if (
@@ -673,10 +738,16 @@ class MeadowScene extends Phaser.Scene {
             : this.terrain?.target(self)
         );
       }
-      const local = this.avatar(room.sessionId, true);
-      const view = local.motion.sample(self.x, self.y, time);
+      const local = this.avatar(
+        room.sessionId,
+        true,
+        self,
+        room.state.simulationMs
+      );
+      const view = local.motion;
+      this.positionLocal(self, view, room.state, time, playTime, insideRoom);
       this.follow(self, view, room.state, time, delta, insideRoom);
-      this.combat?.draw(room.state, self, time);
+      this.combat?.draw(room.state, self, time, playTime);
       if (!room.state.home) {
         this.lighting(room.state, nearLamp(self));
         this.hollow?.draw(room.state, self, time);
@@ -690,13 +761,13 @@ class MeadowScene extends Phaser.Scene {
         room.state.home
       );
       this.atlas?.draw(room.state, self, time);
-      this.eventView?.draw(room.state, self, time, view);
+      this.eventView?.draw(self, time, view);
 
       if (players.size !== this.online) {
         this.online = players.size;
         status.textContent = `${players.size} online`;
       }
-      local.sync(self, camera, this.placed);
+      local.sync(self, camera, this.placed, playTime);
     }
     players.forEach((player, id) => {
       if (
@@ -705,24 +776,47 @@ class MeadowScene extends Phaser.Scene {
         inForest(player) === inForest(self) &&
         (!room.state.home || roomAt(player) === insideRoom)
       ) {
-        const other = this.avatar(id, false);
-        other.motion.sample(player.x, player.y, time);
-        other.sync(player, camera, this.placed);
+        const other = this.avatar(id, false, player, room.state.simulationMs);
+        other.motion.sample(playTime);
+        other.sync(player, camera, this.placed, playTime);
       }
     });
-    this.move(room, time);
   }
   private move(room: GameRoom, time: number) {
     const value = this.switching === room ? 0 : this.axis.read();
+    // After travel, a dash or a suspended tab, re-anchor a still-held direction.
+    const refresh = value !== 0 && time - this.lastSent >= 100;
     if (
       value !== this.lastAxis ||
-      (value !== 0 && time - this.lastSent >= 100)
+      this.leap ||
+      (refresh && this.prediction.direction !== value)
     ) {
-      room.send(MOVE, value);
+      room.send(MOVE, this.prediction.input(value, this.leap, time));
       this.lastSent = time;
       this.lastAxis = value;
+      this.leap = false;
+    } else if (refresh) {
+      room.send(MOVE, value);
+      this.lastSent = time;
     }
   }
+}
+
+// Software WebGL can miss entire frames even when the scene update takes
+// under 1 ms. Keep Phaser AUTO on real GPUs and when the driver is unknown.
+const softwareDriver = /swiftshader|llvmpipe|softpipe/iu;
+function rendererType() {
+  const canvas = document.createElement("canvas");
+  const gl = canvas.getContext("webgl", { failIfMajorPerformanceCaveat: true });
+  if (!gl) {
+    return Phaser.CANVAS;
+  }
+  const info = gl.getExtension("WEBGL_debug_renderer_info");
+  const driver: unknown = info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL);
+  gl.getExtension("WEBGL_lose_context")?.loseContext();
+  return typeof driver === "string" && softwareDriver.test(driver)
+    ? Phaser.CANVAS
+    : Phaser.AUTO;
 }
 
 // The install prompt can arrive while the player is still on the title screen.
@@ -732,10 +826,10 @@ import.meta.hot?.dispose(() => displayLifetime.abort());
 
 opening(endpoint, () => {
   const game = new Phaser.Game({
-    type: Phaser.AUTO,
+    type: rendererType(),
     parent: "game",
     pixelArt: true,
-    roundPixels: true,
+    failIfMajorPerformanceCaveat: true,
     scale: { mode: Phaser.Scale.RESIZE },
     scene: MeadowScene,
   });

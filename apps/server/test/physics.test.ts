@@ -6,9 +6,11 @@ import {
   COLUMNS,
   destination,
   FLOOR,
+  jump,
   nearby,
   Player,
   ROWS,
+  advance as simulate,
   surfaceY,
   TILE,
   villagers,
@@ -17,7 +19,6 @@ import {
 } from "@rpg/protocol";
 import { defaults } from "../src/character.ts";
 import type { Body } from "../src/physics.ts";
-import { jump, advance as simulate } from "../src/physics.ts";
 import { ride, skyline } from "../src/routes.ts";
 import type { Terrain } from "../src/terrain.ts";
 import { colliders, generate } from "../src/terrain.ts";
@@ -90,6 +91,8 @@ function spawn(x: number) {
       dashFrom: 0,
       impactX: 0,
       impactY: 0,
+      moveId: 0,
+      vy: 0,
       healWait: 0,
       x,
       y: FLOOR,

@@ -6,6 +6,7 @@ import { Plot } from "./farm.ts";
 import type { RELICS } from "./hollow.ts";
 import type { extras } from "./market.ts";
 import type { discoveries } from "./moonfall.ts";
+import { COLUMNS, ROWS, TILE, WORLD_WIDTH } from "./movement.ts";
 import type { INGREDIENTS } from "./progression.ts";
 import { GEAR, trainIntent } from "./progression.ts";
 
@@ -15,14 +16,12 @@ export * from "./hollow.ts";
 export * from "./homes.ts";
 export * from "./market.ts";
 export * from "./moonfall.ts";
+export * from "./movement.ts";
 export * from "./produce.ts";
 export * from "./progression.ts";
 export * from "./quests.ts";
-export const ROOM = "meadow_v20";
-export const TILE = 16;
-export const COLUMNS = 512;
-export const ROWS = 128;
-export const WORLD_WIDTH = COLUMNS * TILE;
+export const ROOM = "meadow_v22";
+
 export const FLOOR = 24 * TILE;
 export const DAY_MS = 40 * 60 * 1000;
 export const ATTACK = "attack";
@@ -51,7 +50,15 @@ export const Habitat = schema(
 );
 export const JUMP = "jump";
 export const MOVE = "move";
-export const direction = z.union([z.literal(-1), z.literal(0), z.literal(1)]);
+const direction = z.union([z.literal(-1), z.literal(0), z.literal(1)]);
+export const movement = z.union([
+  direction,
+  z.strictObject({
+    axis: direction,
+    seq: z.int().min(1).max(65_535),
+    jump: z.boolean(),
+  }),
+]);
 export type Direction = z.infer<typeof direction>;
 
 export const DRESS = "dress";
@@ -131,6 +138,8 @@ export const Player = schema(
     dashFrom: t.number(),
     impactX: t.number(),
     impactY: t.number(),
+    moveId: t.uint16(),
+    vy: t.float32(),
   },
   "Player"
 );
@@ -236,11 +245,7 @@ export const World = schema(
     home: t.boolean(),
     skyline: t.string(),
     epoch: t.uint32(),
-    bridge: t.uint8(),
-    phase: t.string(),
-    starTime: t.uint32(),
-    keeper: t.uint8(),
-    wave: t.string(),
+    simulationMs: t.number(),
   },
   "World"
 );

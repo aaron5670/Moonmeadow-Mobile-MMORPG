@@ -80,8 +80,17 @@ test("Lantern Walk, public visits and a private gate", async ({
   await visitor.keyboard.press("g");
   await expect(guest.route("Visit homes")).toBeVisible();
   await visitor.keyboard.press("Escape");
+  // The pinned lanterns arrive separately from the gate. Probe the actual
+  // Phaser hit area so the tap never races the directory response.
+  await expect
+    .poll(async () => {
+      await visitor.mouse.move(290, 143);
+      return visitor
+        .locator("canvas")
+        .evaluate((canvas) => getComputedStyle(canvas).cursor);
+    })
+    .toBe("pointer");
   await visitor.screenshot({ path: info.outputPath("gate.png") });
-  // The first pinned lantern stands on the terrace just west of the gate.
   await visitor.touchscreen.tap(290, 143);
   await expect(guest.dialog).toContainText("Cherry lantern");
   await guest.button("Visit").tap();

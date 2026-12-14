@@ -49,6 +49,8 @@ test("animation follows server displacement, velocity, blocked steps and idle ti
     dashFrom: 0,
     impactX: 0,
     impactY: 0,
+    moveId: 0,
+    vy: 0,
     healWait: 0,
     grounded: true,
   });

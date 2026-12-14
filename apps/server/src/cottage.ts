@@ -4,21 +4,10 @@ import {
   chest,
   household,
   livestock,
-  ROOM_Y,
-  roomCenter,
   roomDecor,
-  roomNumber,
-  TILE,
   unlocked,
 } from "@rpg/protocol";
 import { z } from "zod";
-
-export function indoorGround(column: number, row: number) {
-  const center = roomCenter(roomNumber(column * TILE));
-  return row >= ROOM_Y / TILE || Math.abs(column * TILE + 8 - center) > 112
-    ? "1"
-    : "0";
-}
 
 const savedRoom = roomDecor.extend({ chest });
 function emptyRoom(): z.infer<typeof savedRoom> {

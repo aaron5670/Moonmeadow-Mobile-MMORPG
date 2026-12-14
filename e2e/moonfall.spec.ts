@@ -2,24 +2,40 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 import { enter } from "./enter.js";
 
-async function walk(page: Page, x: number) {
-  const current = Number(
-    (await page.locator("#position").innerText()).slice(2)
-  );
-  const right = current < x;
+async function approach(page: Page, x: number, right: boolean) {
   const key = right ? "ArrowRight" : "ArrowLeft";
   await page.keyboard.down(key);
-  await page.waitForFunction(
-    ({ goal, east }) => {
-      const at = Number(
-        document.querySelector("#position")?.textContent?.slice(2)
-      );
-      return east ? at >= goal - 6 : at <= goal + 6;
-    },
-    { goal: x, east: right },
-    { timeout: 9000 }
-  );
-  await page.keyboard.up(key);
+  try {
+    await page.waitForFunction(
+      ({ goal, east }) => {
+        const at = Number(
+          document.querySelector("#position")?.textContent?.slice(2)
+        );
+        return east ? at >= goal - 6 : at <= goal + 6;
+      },
+      { goal: x, east: right },
+      { timeout: 9000 }
+    );
+  } finally {
+    await page.keyboard.up(key);
+  }
+}
+async function walk(page: Page, x: number) {
+  // The server can advance past a marker before it receives keyup.
+  await expect
+    .poll(
+      async () => {
+        const at = Number(
+          (await page.locator("#position").innerText()).slice(2)
+        );
+        if (Math.abs(at - x) > 12) {
+          await approach(page, x, at < x);
+        }
+        return Math.abs(at - x);
+      },
+      { timeout: 12_000, intervals: [150] }
+    )
+    .toBeLessThanOrEqual(12);
 }
 async function go(page: Page, name: string) {
   await page.locator("#travel").tap();
@@ -56,19 +72,24 @@ async function beam(
     await expect(hint).toContainText("← Back to the logs");
   }
 }
+async function strike(page: Page) {
+  await page.waitForFunction(() => document.querySelector("#attack:enabled"));
+  await page.keyboard.press("j");
+  await expect(page.locator("#attack")).toBeDisabled();
+  // Only the server can apply healing, once the cooldown has expired.
+  await page.keyboard.press("h");
+}
 async function fight(page: Page) {
-  for (let count = 0; count < 11; count += 1) {
-    // biome-ignore lint/performance/noAwaitInLoops: One tap per server cooldown.
-    await page.locator("#attack").tap();
-
-    await expect(page.locator("#attack")).toBeDisabled();
+  for (let count = 0; count < 22; count += 1) {
+    // biome-ignore lint/performance/noAwaitInLoops: One hit per server cooldown.
+    await strike(page);
   }
 }
-test("a falling star, a shared bridge and a journey home", async ({
+test("shared forest, personal bridges and solo Starwardens", async ({
   page,
   browser,
 }, info) => {
-  test.setTimeout(95_000);
+  test.setTimeout(155_000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   const other = await browser.newPage({
@@ -79,23 +100,37 @@ test("a falling star, a shared bridge and a journey home", async ({
   await other.emulateMedia({ reducedMotion: "reduce" });
   try {
     await enter(page);
-    await enter(other);
     await go(page, "Whispering Forest");
-    await go(other, "Whispering Forest");
     const hint = page.locator("#moonfall");
     await expect(hint).toContainText("Bridge 0/3");
     await page.keyboard.press("r");
     await expect(hint).toContainText("Lumi trusts you");
     const snapshot = (name: string) => info.outputPath(name);
     await beam(page, 1, snapshot);
-    await expect(other.locator("#moonfall")).toContainText("Bridge 1/3");
-    await beam(other, 2, snapshot);
+    await beam(page, 2, snapshot);
     await expect(hint).toContainText("Bridge 2/3");
     await expect(page.locator("#trail")).toBeHidden();
     await page.screenshot({ path: info.outputPath("bridge.png") });
     await beam(page, 3, snapshot);
     await expect(hint).toContainText("Bridge complete");
-    await expect(other.locator("#moonfall")).toContainText("Cross");
+    await enter(other);
+    await expect(other.locator("#status")).toContainText("2 online");
+    await go(other, "Whispering Forest");
+    const guestHint = other.locator("#moonfall");
+    await expect(guestHint).toContainText("Bridge 0/3");
+    await other.keyboard.down("ArrowRight");
+    await expect(other.locator("#position")).toHaveText("X 1272", {
+      timeout: 7000,
+    });
+    await other.keyboard.up("ArrowRight");
+    await other.screenshot({ path: snapshot("new-arrival.png") });
+    await expect(guestHint).toContainText("Back to the logs");
+    const guestShot = (name: string) => snapshot(`guest-${name}`);
+    await beam(other, 1, guestShot);
+    await expect(hint).toContainText("Bridge complete");
+    await beam(other, 2, guestShot);
+    await beam(other, 3, guestShot);
+    await expect(guestHint).toContainText("Bridge complete");
     await walk(page, 1312);
     await page.screenshot({ path: snapshot("crossing.png") });
     await walk(page, 1472);
@@ -107,6 +142,9 @@ test("a falling star, a shared bridge and a journey home", async ({
     await expect(hint).toContainText("Echo found");
     await page.keyboard.press("q");
     await expect(page.locator("#quests")).toContainText("Lumi · Bond 3/3");
+    await expect(page.locator("#quests")).toContainText(
+      "Build your own bridge"
+    );
     await expect(page.locator("#quests")).toContainText("A city glimmers");
     await page.screenshot({ path: info.outputPath("echo.png") });
     await page
@@ -123,14 +161,30 @@ test("a falling star, a shared bridge and a journey home", async ({
     await go(page, "Bell Moonstone");
     await walk(other, 1736);
     await page.getByRole("button", { name: "Ring star bell" }).tap();
-    await expect(other.locator("#moonfall")).toContainText("A star falls");
+    await expect(guestHint).toContainText(
+      "Ring the bell to face your Starwarden"
+    );
     // Sample the middle of the one-shot PixelFX shower.
     await page.waitForTimeout(720);
     await page.screenshot({ path: info.outputPath("fall.png") });
     await expect(hint).toContainText("Starwarden");
     await Promise.all([walk(page, 1852), walk(other, 1852)]);
     await page.screenshot({ path: info.outputPath("guardian.png") });
-    await Promise.all([fight(page), fight(other)]);
+    await other.locator("#attack").tap();
+    await expect(other.locator("#attack")).toBeDisabled();
+    await expect(other.locator("#attack")).toBeEnabled();
+    await expect(hint).toContainText("Starwarden 22/22");
+    await fight(page);
+    await expect(hint).toContainText("Collect the fragment");
+    await expect(other.locator("#hp")).toHaveJSProperty("value", 100);
+    await walk(other, 1976);
+    await expect(other.locator("#trail")).toBeHidden();
+    await expect(guestHint).toContainText("Ring the bell");
+    await walk(other, 1736);
+    await other.getByRole("button", { name: "Ring star bell" }).tap();
+    await expect(guestHint).toContainText("Starwarden 22/22", {
+      timeout: 7000,
+    });
     await expect(hint).toContainText("Collect the fragment");
     await page.setViewportSize({ width: 390, height: 844 });
     await walk(page, 1976);

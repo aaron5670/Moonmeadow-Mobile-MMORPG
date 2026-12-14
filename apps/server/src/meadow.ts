@@ -1,18 +1,23 @@
 import type { AuthContext, Client } from "@colyseus/core";
 import { Room, ServerError } from "@colyseus/core";
-import type { Direction, Inventory, Work, WorldState } from "@rpg/protocol";
+import type {
+  Direction,
+  Inventory,
+  MoonState,
+  Work,
+  WorldState,
+} from "@rpg/protocol";
 import {
   ATTACK,
+  advance,
   blankJournal,
   COLUMNS,
   chestAt,
   DRESS,
   DRESSED,
-  direction,
   ELITE_XP,
   FARM,
   FARMED,
-  forest,
   GATHER,
   gatheringIntent,
   HEAL,
@@ -24,8 +29,10 @@ import {
   inside,
   JOURNAL,
   JUMP,
+  jump,
   LAMP,
   lampOn,
+  MOON_STATE,
   MOONFALL,
   MOVE,
   maxHealth,
@@ -35,12 +42,14 @@ import {
   Player,
   profile,
   QUEST,
+  quietMoon,
   READY,
   REPLACED,
   ROUTE,
   ROUTED,
   SAVING,
   SLIME_XP,
+  STEP_MS,
   STREAM,
   spans,
   standingTile,
@@ -70,9 +79,9 @@ import type { Housing, Journey } from "./housing.ts";
 import { reject } from "./housing.ts";
 import { dayTick, followFox, habitats } from "./life.ts";
 import { applyPurchase, doorway, exchange } from "./market.ts";
-import type { Moonfall } from "./moonfall.ts";
+import { Moonfall } from "./moonfall.ts";
 import type { Body } from "./physics.ts";
-import { advance, jump } from "./physics.ts";
+import { acceptMove } from "./physics.ts";
 import { train } from "./progression.ts";
 import { adventures } from "./quests.ts";
 import { ride, skyline } from "./routes.ts";
@@ -108,19 +117,19 @@ interface Actor extends Body {
   quests: ReturnType<typeof adventures>;
   retire: () => Promise<void>;
   save: ReturnType<typeof checkpoint> | undefined;
+  sentMoon: MoonState;
   slot: number;
   stride: number;
   subscription: Subscription | undefined;
   timers: ReturnType<typeof fighter>;
 }
-const STEP_MS = 1000 / 30;
-const INPUT_TTL_MS = 400;
 
 export class Meadow extends Room<{ state: WorldState }> {
   override state = new World({
     lights: 3,
     revision: 0,
     tick: 0,
+    simulationMs: 0,
     stage: 0,
     foeHp: 0,
     tell: "",
@@ -129,15 +138,10 @@ export class Meadow extends Room<{ state: WorldState }> {
     epoch: 0,
     skyline: "",
     home: false,
-    bridge: 0,
-    phase: "quiet",
-    starTime: 0,
-    keeper: 0,
-    wave: "",
   });
   override maxClients = 32;
   override maxMessagesPerSecond = 30;
-  override patchRate = STEP_MS;
+
   private readonly bodies = new Map<string, Actor>();
   private readonly level;
   private readonly regions;
@@ -145,18 +149,15 @@ export class Meadow extends Room<{ state: WorldState }> {
   private readonly combat;
   private readonly housing: Housing;
   private readonly game: Runtime | undefined;
-  private readonly event: Moonfall;
-  private lastWave = 0;
   private nextLight = 0;
   private harvestVersion = -1;
   private readonly harvest;
   private readonly workshop;
   private buildVersion = -1;
 
-  constructor(game: Runtime | undefined, housing: Housing, event: Moonfall) {
+  constructor(game: Runtime | undefined, housing: Housing) {
     super();
     this.game = game;
-    this.event = event;
     this.housing = housing;
     this.level = carve(game?.store.level ?? generate(worldSeed));
     this.workshop = game?.workshop ?? workshop(this.level);
@@ -164,10 +165,9 @@ export class Meadow extends Room<{ state: WorldState }> {
     this.regions = new Regions(this.level);
     this.terrain = colliders(this.level.tiles);
     this.state.skyline = skyline(this.terrain);
-    this.combat = combat(this.state, this.terrain, event);
+    this.combat = combat(this.state, this.terrain);
   }
   override onCreate() {
-    this.event.sync(this.state, Date.now() / 1000);
     habitats(this.state, this.terrain);
     this.onMessage(MOONFALL, (client, raw: unknown) => this.trail(client, raw));
     this.onMessage(FARM, (client) =>
@@ -191,7 +191,7 @@ export class Meadow extends Room<{ state: WorldState }> {
           body,
           raw,
           this.state.skyline,
-          Boolean(body.inventory.echo) && this.state.bridge === spans
+          Boolean(body.inventory.echo) && body.inventory.built === spans
         )
       );
     });
@@ -241,11 +241,9 @@ export class Meadow extends Room<{ state: WorldState }> {
       }
     });
     this.onMessage(MOVE, (client, raw: unknown) => {
-      const result = direction.safeParse(raw);
-      const body = this.bodies.get(client.sessionId);
-      if (body?.player.hp && result.success) {
-        body.axis = result.data;
-        body.expires = this.clock.elapsedTime + INPUT_TTL_MS;
+      const actor = this.bodies.get(client.sessionId);
+      if (actor?.connected && actor.player.hp) {
+        acceptMove(actor, raw, this.clock.elapsedTime);
       }
     });
     this.onMessage(JUMP, (client, raw: unknown) => {
@@ -259,14 +257,19 @@ export class Meadow extends Room<{ state: WorldState }> {
         body.save?.flush().catch(() => Meadow.warn(body, true));
       }
     }, 3000);
-    this.setSimulationInterval((dt) => this.step(dt), STEP_MS);
+    this.setTimestep((dt) => {
+      this.step(dt);
+      this.state.simulationMs = this.clock.elapsedTime;
+      this.broadcastPatch();
+    }, STEP_MS);
+    // Disable the independent patch timer after installing the simulation clock.
+    this.patchRate = null;
   }
   private step(dt: number) {
     const now = Date.now();
     this.state.tick = dayTick(now);
     this.state.epoch = Math.floor(now / 1000);
 
-    this.event.sync(this.state, now / 1000);
     this.buildVersion = this.workshop.sync(
       this.buildVersion,
       this.state.buildings
@@ -295,6 +298,7 @@ export class Meadow extends Room<{ state: WorldState }> {
         body.timers,
         this.clock.elapsedTime
       );
+      Meadow.updateMoon(body, now / 1000);
       if (!body.player.hp) {
         continue;
       }
@@ -304,8 +308,12 @@ export class Meadow extends Room<{ state: WorldState }> {
         dt,
         this.terrain
       );
+      body.player.vy = body.vy;
       barrier(body.player, this.state);
-      this.event.limit(body.player, this.state.epoch);
+      body.timers.moon.limit(body, this.state.epoch);
+      if (body.timers.moon.shockwave(body.player, now / 1000)) {
+        this.damage(body.player, false, 28);
+      }
       body.quests.survey(this.clock.elapsedTime);
       animate(body, previousX, this.clock.elapsedTime);
       followFox(
@@ -332,23 +340,14 @@ export class Meadow extends Room<{ state: WorldState }> {
         body.client.send(STREAM, patch);
       }
     }
-    this.shockwave();
     this.combat.dungeon.step(this.clock.elapsedTime, this.dungeonDamage);
     this.combat.step(this.clock.elapsedTime, dt, this.damage, this.collect);
   }
-  private shockwave() {
-    if (this.state.wave !== "strike" || this.lastWave === this.state.epoch) {
-      return;
-    }
-    this.lastWave = this.state.epoch;
-    for (const player of this.state.players.values()) {
-      if (
-        inForest(player) &&
-        player.grounded &&
-        Math.abs(player.x - forest.guardian) <= 84
-      ) {
-        this.damage(player, false, 28);
-      }
+  private static updateMoon(body: Actor, now: number, force = false) {
+    const snapshot = body.timers.moon.view(now);
+    if (body.subscription && (force || snapshot !== body.sentMoon)) {
+      body.client.send(MOON_STATE, snapshot);
+      body.sentMoon = snapshot;
     }
   }
   private trail(client: Client, raw: unknown) {
@@ -365,7 +364,7 @@ export class Meadow extends Room<{ state: WorldState }> {
     }
     body.nextGate = now + 300;
     const previous = body.inventory;
-    body.inventoryTask = this.event
+    body.inventoryTask = body.timers.moon
       .act(body, intent.data, Math.floor(Date.now() / 1000))
       .then((message) => {
         if (!body.connected) {
@@ -491,6 +490,7 @@ export class Meadow extends Room<{ state: WorldState }> {
               hp: player.hp,
               meal: player.meal,
               fedUntil: player.fedUntil,
+              moon: body.timers.moon,
               healAt: offset + body.timers.healAt,
               potionAt: offset + body.nextPotion,
               routeAt: offset + body.nextRoute,
@@ -914,9 +914,12 @@ export class Meadow extends Room<{ state: WorldState }> {
       dashFrom: 0,
       impactX: 0,
       impactY: 0,
+      moveId: 0,
+      vy: 0,
       healWait: 0,
       grounded: true,
     });
+    const moon = trip ? trip.moon : new Moonfall(this.game?.store);
     const body: Actor = {
       player,
       client,
@@ -961,7 +964,8 @@ export class Meadow extends Room<{ state: WorldState }> {
       vy: 0,
       axis: 0,
       expires: 0,
-      timers: fighter(),
+      timers: fighter(moon),
+      sentMoon: quietMoon,
       subscription: undefined,
       save: undefined,
       retire: async () => {
@@ -1039,6 +1043,7 @@ export class Meadow extends Room<{ state: WorldState }> {
     body.quests.sync();
     this.homeInfo(body);
     client.send(INVENTORY, body.inventory);
+    Meadow.updateMoon(body, Date.now() / 1000, true);
   }
   override async onLeave(client: Client) {
     const body = this.bodies.get(client.sessionId);

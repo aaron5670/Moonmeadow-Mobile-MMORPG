@@ -211,15 +211,22 @@ test("two clients see only server-authoritative movement and departure", {
   const start = WORLD_WIDTH / 2 + TILE / 2;
   first.send(MOVE, { x: 9999 });
   first.send(MOVE, 42);
+  first.send(MOVE, { axis: 1, seq: 65_536, jump: true });
+  first.send(MOVE, { axis: -1, seq: 1, jump: false, x: 9000 });
   first.send(JUMP, { y: 0 });
   await delay(180);
   assert.equal(position(), start);
   const observed = () => second.state.players.get(first.sessionId);
   assert.equal(observed()?.y, FLOOR);
-  first.send(JUMP, true);
+  assert.equal(observed()?.moveId, 0);
+  const stamp = second.state.simulationMs;
+  first.send(MOVE, { axis: 0, seq: 1, jump: true });
   await until(() => (observed()?.y ?? FLOOR) < FLOOR - 10);
   assert.equal(observed()?.grounded, false);
   assert.equal(observed()?.frame, 10);
+  assert.equal(observed()?.moveId, 1);
+  assert.ok((observed()?.vy ?? 0) < 0);
+  assert.ok(second.state.simulationMs > stamp);
   const late = await join();
   late.onMessage(INVENTORY, () => undefined);
   await until(
@@ -275,8 +282,9 @@ test("two clients see only server-authoritative movement and departure", {
   first.send(QUEST, { id: "mira", action: "claim", xp: 999 });
   await until(() => entries.length === 2);
   assert.ok(entries[1]?.error);
-  first.send(MOVE, 1);
+  first.send(MOVE, { axis: 1, seq: 2, jump: false });
   await until(() => position() > start);
+  assert.equal(observed()?.moveId, 2);
   await until(() => (observed()?.frame ?? 0) >= 6);
   assert.equal(observed()?.left, false);
   await delay(600);
@@ -392,7 +400,9 @@ test("two clients see only server-authoritative movement and departure", {
     "Try again in a moment.",
     "Move closer to the trail marker.",
   ]);
-  assert.equal(second.state.bridge, 0);
+  assert.equal("bridge" in second.state, false);
+  assert.equal("keeper" in second.state, false);
+  assert.equal(bags[1]?.built, undefined);
   await delay(225);
   first.send(TRADE, { action: "leave" });
   await until(() => observed()?.x === destination("mira"));
