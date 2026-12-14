@@ -1,5 +1,6 @@
 import type { Access, Identity } from "@rpg/protocol";
 import { access, identity } from "@rpg/protocol";
+import { recovery } from "./recovery";
 import { wardrobe } from "./wardrobe";
 
 function node<T extends HTMLElement = HTMLElement>(id: string) {
@@ -16,7 +17,7 @@ const errors = new Map([
   [409, "That username is already taken."],
   [429, "Too many attempts. Try again in a minute."],
 ]);
-async function request(endpoint: string, input: Access) {
+async function post(endpoint: string, input: Access): Promise<unknown> {
   const parsed = access.safeParse(input);
   if (!parsed.success) {
     throw new Error(errors.get(400));
@@ -33,9 +34,10 @@ async function request(endpoint: string, input: Access) {
       errors.get(response?.status ?? 0) ?? "Cannot reach the server. Try again."
     );
   }
-  const result = identity
-    .nullable()
-    .safeParse(await response.json().catch(() => undefined));
+  return await response.json().catch(() => undefined);
+}
+async function request(endpoint: string, input: Access) {
+  const result = identity.nullable().safeParse(await post(endpoint, input));
   if (!result.success) {
     throw new Error("Cannot load this session. Try again.");
   }
@@ -57,6 +59,7 @@ export function opening(endpoint: string, launch: () => void) {
   let player: Identity | null = null;
   function describe(user: Identity) {
     player = user;
+    node("#manage-code").hidden = !user.registered;
     action.textContent = user.registered ? "Sign out" : "Add password";
     info.textContent = user.registered
       ? `Signed in as ${user.name}`
@@ -82,13 +85,14 @@ export function opening(endpoint: string, launch: () => void) {
   }
   function show(upgrade: boolean) {
     form.reset();
+    node("#recover-account").hidden = upgrade;
     name.disabled = upgrade;
     node("#login-label").hidden = upgrade;
     secret.autocomplete = upgrade ? "new-password" : "current-password";
     submit.textContent = upgrade ? "Add password" : "Sign in";
     node("#access-heading").textContent = submit.textContent;
     node("#hint").textContent = upgrade
-      ? `Keep ${player?.name} and all progress. Use 12–128 characters.`
+      ? `Keep ${player?.name} and all progress. Use 12–128 characters. Then get a recovery code in the game menu.`
       : "";
     error.textContent = "";
     dialog.showModal();
@@ -136,6 +140,15 @@ export function opening(endpoint: string, launch: () => void) {
       submit.disabled = false;
     }
   };
+  recovery(
+    (input) => post(endpoint, input),
+    node,
+    () => {
+      show(false);
+      node("#hint").textContent =
+        "Password reset. Sign in with your new password.";
+    }
+  );
   action.onclick = () => (player?.registered ? logout() : show(true));
   signout.onclick = logout;
   node("#signin").onclick = () => show(false);

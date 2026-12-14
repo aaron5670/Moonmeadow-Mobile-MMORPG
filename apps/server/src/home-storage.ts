@@ -8,7 +8,9 @@ import type {
 import { appearance, motifs } from "@rpg/protocol";
 import type { Sql, TransactionSql } from "postgres";
 import { z } from "zod";
+import { Blocks, blockStorage } from "./blocks.ts";
 import { garden, newGarden } from "./farm.ts";
+import { FriendStore, friendStorage } from "./friend-storage.ts";
 import type { Writer } from "./harvest-storage.ts";
 import { saveInventory, withWriter } from "./harvest-storage.ts";
 
@@ -27,12 +29,14 @@ const record = summary.omit({ pinned: true }).extend({
 });
 export type HomeRecord = z.infer<typeof record>;
 export interface HomeStore {
+  blocks: Blocks;
   create: (
     account: Writer,
     name: string,
     visibility: Visibility
   ) => Promise<HomeRecord | undefined>;
   favorite: (account: Writer, id: string, pin: boolean) => Promise<boolean>;
+  friends: FriendStore;
   get: (id: string) => Promise<HomeRecord | undefined>;
   list: (owner: string, query: DirectoryQuery) => Promise<HomeSummary[]>;
   own: (owner: string) => Promise<HomeRecord | undefined>;
@@ -66,6 +70,8 @@ async function directory(
     from ${sql(`${schema}.homes`)} h join ${sql(`${schema}.guests`)} g on g.id=h.owner
     left join ${sql(`${schema}.favorites`)} f on f.home_id=h.id and f.guest_id=${owner}
     where h.world_id='maanweide' and h.visibility='public' and h.owner<>${owner}
+    and not exists(select 1 from ${sql(`${schema}.blocks`)} b where
+      (b.actor=${owner} and b.target=h.owner) or (b.target=${owner} and b.actor=h.owner))
     and (g.password_hash is not null or g.expires_at>statement_timestamp())
     ${name ? sql`and g.name_key=${name.toLowerCase()}` : sql``}
     ${after ? sql`and h.id>${after}` : sql``}`;
@@ -103,14 +109,17 @@ async function readHome(
   return row ? record.parse(row) : undefined;
 }
 
-export function homeStorage(
+export async function homeStorage(
   sql: Sql | TransactionSql,
   schema: string
-): HomeStore {
+): Promise<HomeStore> {
   const homes = sql(`${schema}.homes`);
   const guests = sql(`${schema}.guests`);
   const favorites = sql(`${schema}.favorites`);
+  const blocks = await blockStorage(sql, schema);
   return {
+    blocks,
+    friends: await friendStorage(sql, schema, blocks),
     own: (owner) => readHome(sql, schema, "owner", owner),
     get: (id) => readHome(sql, schema, "id", id),
     list: (owner, query) => directory(sql, schema, owner, query),
@@ -171,6 +180,12 @@ export function homeStorage(
           if (!target.length) {
             return false;
           }
+          const denied =
+            await tx`select 1 from ${tx(`${schema}.blocks`)} b join ${homes} h on h.id=${id}
+            where (b.actor=${account.id} and b.target=h.owner) or (b.target=${account.id} and b.actor=h.owner)`;
+          if (denied.length) {
+            return false;
+          }
           if (!pin) {
             await tx`delete from ${favorites} where guest_id=${account.id} and home_id=${id}`;
             return true;
@@ -195,8 +210,29 @@ export function memoryHomes(): HomeStore {
   const homes = new Map<string, HomeRecord>();
   const owners = new Map<string, string>();
   const favorites = new Map<string, Set<string>>();
+  const blocks = new Blocks((account, target, block) => {
+    if (account.id !== account.writer) {
+      return Promise.resolve(undefined);
+    }
+    const addresses: { id: string; owner: string }[] = [];
+    if (block) {
+      for (const [owner, visitor] of [
+        [account.id, target.id],
+        [target.id, account.id],
+      ] as const) {
+        const id = owners.get(owner);
+        if (id) {
+          favorites.get(visitor)?.delete(id);
+          addresses.push({ id, owner });
+        }
+      }
+    }
+    return Promise.resolve(addresses);
+  });
   const read = (id: string) => structuredClone(homes.get(id));
   return {
+    blocks,
+    friends: new FriendStore(blocks),
     own: (owner) => Promise.resolve(read(owners.get(owner) ?? "")),
     get: (id) => Promise.resolve(read(id)),
     create({ id: owner, writer }, name, visibility) {
@@ -257,6 +293,7 @@ export function memoryHomes(): HomeStore {
       if (
         account.id !== account.writer ||
         current?.visibility !== "public" ||
+        blocks.denied(account.id, current.owner) ||
         current.owner === account.id
       ) {
         return Promise.resolve(false);
@@ -281,6 +318,7 @@ export function memoryHomes(): HomeStore {
         const { id, motif } = home;
         const pinned = pins?.has(id) ?? false;
         if (
+          blocks.denied(owner, home.owner) ||
           home.owner === owner ||
           home.visibility !== "public" ||
           (mode === "favorites" && !pinned) ||

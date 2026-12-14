@@ -374,7 +374,7 @@ export function fields(
     revision = -1;
   }
   function draw(state: WorldState, homes: readonly HomeSummary[]) {
-    if (state.home) {
+    if (state.area === "home") {
       const garden = state.gardens.get("yard");
       if (garden && (last !== state.epoch || revision !== garden.revision)) {
         // The bordering fence sits behind the buildings players place.

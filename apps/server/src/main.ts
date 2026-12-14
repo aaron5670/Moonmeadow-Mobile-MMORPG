@@ -1,11 +1,19 @@
+import { createInterface } from "node:readline";
 import { z } from "zod";
 import { database } from "./database.ts";
+import { Moderation } from "./moderation.ts";
 import { previewAccounts, previewMode } from "./preview.ts";
 import { runtime } from "./runtime.ts";
 import { createGameServer } from "./server.ts";
 import { initialize, storage } from "./storage.ts";
 
-const { DATABASE_URL, APP_ORIGIN, NODE_ENV } = process.env;
+const {
+  DATABASE_URL,
+  APP_ORIGIN,
+  NODE_ENV,
+  MOONFALL_MODERATION,
+  MOONFALL_CHAT,
+} = process.env;
 const config = z
   .object({
     PORT: z.coerce.number().int().min(1).max(65_535).default(2567),
@@ -20,10 +28,40 @@ async function start() {
     process.argv.includes("--dev")
   );
   if (preview) {
-    await createGameServer(undefined, previewAccounts(preview)).listen(
-      config.PORT,
-      config.HOST
+    const synthetic =
+      MOONFALL_MODERATION === "synthetic" && DATABASE_URL === undefined;
+    const options = synthetic
+      ? {
+          moderation: new Moderation(),
+          chat: MOONFALL_CHAT === "synthetic",
+        }
+      : {};
+    const server = createGameServer(
+      undefined,
+      previewAccounts(preview),
+      options
     );
+    const desk = options.moderation;
+    await server.listen(config.PORT, config.HOST);
+    if (desk) {
+      const sweep = setInterval(() => desk.sweep(), 30_000).unref();
+      const terminal =
+        preview === "dev" && process.stdin.isTTY && process.stdout.isTTY
+          ? createInterface({ input: process.stdin, historySize: 0 })
+          : undefined;
+      if (terminal) {
+        terminal.on("line", (line) =>
+          process.stdout.write(`${desk.review(line)}\n`)
+        );
+        process.stdout.write(
+          "Synthetic reports only. Enter queue to review.\n"
+        );
+      }
+      server.onShutdown(() => {
+        clearInterval(sweep);
+        terminal?.close();
+      });
+    }
     process.stdout.write("In-memory preview. Progress resets on restart.\n");
     return;
   }

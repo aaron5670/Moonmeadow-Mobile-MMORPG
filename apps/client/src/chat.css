@@ -1,0 +1,78 @@
+#chat {
+  top: calc(var(--top) + var(--chat-offset, 0px));
+  bottom: calc(
+    100dvh -
+    var(--chat-height, 100dvh) -
+    var(--chat-offset, 0px) +
+    var(--bottom)
+  );
+  width: min(440px, 94vw);
+  max-height: calc(var(--chat-height, 100dvh) - var(--top) - var(--bottom));
+  padding: 12px;
+}
+#chat-log {
+  height: clamp(54px, calc(var(--chat-height, 100dvh) - 232px), 240px);
+  padding: 6px 10px;
+  margin: 8px 0;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  background: #161531;
+  border-radius: 8px;
+}
+#chat-log:empty::before {
+  color: #c4c6ec;
+  content: "No messages yet.";
+}
+#chat-log > div {
+  display: flow-root;
+  padding: 5px 0;
+}
+#chat-log button {
+  float: right;
+  width: auto;
+  padding-inline: 8px;
+  margin-left: 6px;
+}
+#chat-log strong {
+  display: block;
+  font-size: 12px;
+  color: #a0f4ca;
+}
+#chat-log [data-channel="party"] strong {
+  color: #ffda8b;
+}
+#chat-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+}
+#chat-form select,
+#chat-form input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 44px;
+  padding: 0 6px;
+  font: inherit;
+  font-size: 16px;
+  color: inherit;
+  background: #302b50;
+  border: 1px solid #9687bc;
+  border-radius: 8px;
+}
+#chat-form select {
+  grid-column: 1 / -1;
+  font-size: 14px;
+}
+#chat-form button {
+  color: #b5ffe2;
+  background: #21454d;
+  border-color: #7bc5af;
+}
+#chat-status {
+  margin: 4px 0 0;
+  color: #ffda8b;
+}
+
+#chat:has(#chat-status:not(:empty)) #chat-log {
+  height: clamp(44px, calc(var(--chat-height, 100dvh) - 264px), 240px);
+}

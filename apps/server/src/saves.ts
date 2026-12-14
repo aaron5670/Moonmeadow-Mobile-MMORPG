@@ -90,8 +90,22 @@ export function ownership() {
     return next;
   }
   return {
-    join(id: string, enter: () => Promise<() => Promise<void>>) {
+    revoke(id: string) {
       return serial(id, async () => {
+        const retire = active.get(id);
+        active.delete(id);
+        await retire?.();
+      });
+    },
+    join(
+      id: string,
+      valid: () => Promise<boolean>,
+      enter: () => Promise<() => Promise<void>>
+    ) {
+      return serial(id, async () => {
+        if (!(await valid())) {
+          throw new Error("Session expired");
+        }
         const retire = active.get(id);
         if (retire) {
           await retire();

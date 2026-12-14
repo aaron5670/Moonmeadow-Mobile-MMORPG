@@ -10,3 +10,17 @@ export async function enter(page: Page) {
     timeout: 20_000,
   });
 }
+
+export async function watchRoom(page: Page) {
+  await page.addInitScript(() => {
+    const { send } = WebSocket.prototype;
+    let room: WebSocket | undefined;
+    WebSocket.prototype.send = function (data) {
+      if (new URL(this.url).searchParams.has("sessionId")) {
+        room = this;
+      }
+      send.call(this, data);
+    };
+    window.addEventListener("drop-room", () => room?.close(4010));
+  });
+}

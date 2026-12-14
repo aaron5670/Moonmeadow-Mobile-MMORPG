@@ -314,10 +314,10 @@ export function combatHud(
   return {
     reset,
     draw(world: WorldState, self: Hero, time: number, playTime: number) {
-      if (attack.hidden !== world.home) {
-        attack.hidden = world.home;
+      if (attack.hidden !== (world.area === "home")) {
+        attack.hidden = world.area === "home";
       }
-      if (!world.home) {
+      if (world.area === "meadow") {
         drawSlimes(world, self, time, playTime);
       }
       const label = `${self.hp} HP · ${self.xp} XP`;
@@ -327,7 +327,7 @@ export function combatHud(
         stats.replaceChildren(`${self.hp} HP`, experience);
         hp.max = maximum;
         hp.value = self.hp;
-        heal.hidden = world.home || !self.hp || self.hp >= hp.max;
+        heal.hidden = world.area === "home" || !self.hp || self.hp >= hp.max;
         fallen.hidden = self.hp !== 0;
         if (self.hp === 0) {
           document.querySelector<HTMLDialogElement>("dialog[open]")?.close();
@@ -335,11 +335,14 @@ export function combatHud(
       }
       disable(
         attack,
-        world.home || !(self.hp && self.grounded) || self.swing !== 0
+        world.area === "home" || !(self.hp && self.grounded) || self.swing !== 0
       );
       disable(
         heal,
-        world.home || !self.hp || self.hp === maximum || self.healWait > 0
+        world.area === "home" ||
+          !self.hp ||
+          self.hp === maximum ||
+          self.healWait > 0
       );
       const text = self.healWait ? `${self.healWait}s` : "+ Heal";
       if (heal.textContent !== text) {

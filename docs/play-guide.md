@@ -10,7 +10,11 @@ The local preview is temporary. Restarting the server clears preview accounts, h
 
 Choose **Play as guest** with just a username, **Create account** with a username and password, or **Sign in**. Choose your character before pressing **Start**. Your name and appearance are permanent. Names are unique across the game regardless of capitalization.
 
-With PostgreSQL, choose **Continue** on the same browser to resume. Guests need the browser cookie, which expires after 90 days. Use **Game menu → Add password** before changing devices or clearing browser data. This keeps your character and progress. Passwords must be 12–128 characters. There is no password recovery. Signing in on another device replaces the previous session. Registered players can sign out from the game menu or title screen.
+With PostgreSQL, choose **Continue** on the same browser to resume. Guests need the browser cookie, which expires after 90 days. Use **Game menu → Add password** before changing devices or clearing browser data. This keeps your character and progress. Passwords must be 12–128 characters. Signing in on another device replaces the previous session. Registered players can sign out from the game menu or title screen.
+
+After creating an account or adding a password, open **Game menu → Recovery code**. Enter your password again and choose **Create new code**. Keep the code offline and private. You see it only once. Anyone with the code and username can change your password. Creating another code cancels the previous one. Use **Revoke code** to turn this option off.
+
+If you forget your password, open **Sign in → Use recovery code** on a fresh browser profile. Enter your username, saved code and a new password. Resetting ends your other sessions and spends the code. Sign in normally, then create a fresh code. If the connection drops during reset, try signing in with the new password first. An unlinked guest cannot recover a lost browser cookie. Temporary preview accounts disappear when their server stops.
 
 ## Playing on a phone
 
@@ -27,6 +31,26 @@ Playing requires an internet connection. If the installed game opens offline, re
 Tap or press a key to start the music. Open **Game menu → Audio** to adjust **Music** and **Sound effects** separately or choose **Mute all**. Your browser remembers the settings. The music changes as you descend into the caves or enter Crystal Hollow. Combat warnings also stay visible when you play silently.
 
 Move with the arrow keys, A/D or the touch controls. Jump with ▲, Space, W or Up. Hold a direction as you jump.
+
+When another player is within ten tiles in the same space, tap **•••** or press **V**. Choose **Help here** (1), **On my way** (2) or **Thanks** (3). Your name and signal appear for up to three seconds. Wait three seconds before sending another. **Mute incoming signals** hides other players’ signals on this browser. You can still send your own.
+
+Choose **Game menu → Players** to block someone nearby or the owner of the home you are visiting. Tap **Refresh players** for a fresh list. Blocking stops signals and visits both ways, removes both home pins and returns the affected visitor to Willowbrook. Other guests stay. You can still see each other in public and work on shared goals. Only you see your **Blocked** list. Select **Unblock** there to remove your block. Old pins, friendships and travel passes stay gone. A block set by the other player still applies.
+
+In the **synthetic local test** only, open **Players → Reports and mutes** within five minutes of a received signal or chat message. Pick a reason and select **Report** for a private receipt. Reports go to a local tester. **Mute** hides future signals and messages from that sender for you alone. **Unmute** restores delivery. A reviewer can restrict sending for up to 15 minutes. Affected players can select **Appeal** once. Choose **Refresh players** to check the outcome. Restarting the test server clears all cases and mutes.
+
+If the synthetic chat test is enabled, choose **Game menu → Chat (C)** or press **C**. Use invented messages only. **Local** reaches nearby players within ten tiles in your current space. **Party** reaches current members across rooms. Choose the audience before typing. Switching clears the draft. Tap **Send** or press Enter. Messages are limited to 160 characters and five attempts per four seconds. Tap **Review** beside a received message to report it or mute its sender. Travel or disconnect clears the chat window. Public chat is closed.
+
+In **Players**, choose **Add friend** beside a nearby player. Open **Players** to accept or decline within a minute. Asking each other makes you friends. Your list can hold 50 friends. Friends can see when you are online. **Hide online status** turns this off in both directions. Hidden or offline friends appear as **Unavailable**. **Remove** ends the friendship and stops updates. It leaves any home pins and current party in place.
+
+Choose **Meet** beside an online friend to invite them to a party, even from a different meadow or a private home. Both of you must share online status. Once they accept, the leader can propose a trip. A friend cannot see your location through this list or enter a private home.
+
+In **Players**, choose **Invite** beside a nearby name. Tap **Party invite** to accept or decline within 30 seconds. A party holds up to four people. The leader (★) can invite more players or **Disband**. Use **Ready** to tell your party you’re prepared. Tap **Not ready** to change your mind. Only party members see the list and readiness. You can still play every public encounter solo.
+
+To regroup after a home visit, the leader can propose **Lantern Walk** in **Players**. This brings everyone to the same meadow. If you’re on Moonstone Hill, stand at the return gate first. For **Moonstone Hill**, everyone must reach the lookout across the finished Willowbrook crossing, even if you are in different meadows.
+
+Open **Party trip** and check the destination. Everyone, including the leader, has 30 seconds to choose **Confirm trip**. **Ready** alone never moves you. Choose **Decline trip** or **Cancel trip** to stop the group before departure. If someone drops out or there are too few seats, wait together and propose a new trip. Parties cannot enter private homes together.
+
+Use **Leave party** to go solo. Blocking a party member also makes you leave. If the leader leaves, the earliest remaining member leads. A party ends when only one person remains. A short reconnect keeps your place for up to 12 seconds. Playing on a new device ends your previous membership.
 
 Jump onto the first terrace east of spawn to find a pink slime. When **!** appears, jump or move away to dodge. Tap **Attack** or press **J** on the ground. Within two tiles, you strike in place. From just beyond two tiles up to four tiles, **Moonstep** carries you up to two tiles toward a foe on clear, level ground. Two blue echoes mark the path. A gold burst confirms contact. You stay where you land and can still take damage. Jump during the dash to cancel it. Either attack takes 0.6 seconds to recharge.
 
@@ -49,6 +73,22 @@ Walk up to a lantern and tap **Turn off** or **Turn on**. Other players see the 
 ## Finding your way
 
 From west to east the trail runs through the **Lantern Walk**, **Willowbrook**, **Moonmeadow** and the **Crystal Hollow** entrance. The meadow sign marks spawn. Tap it or the map icon, or press **M** while standing on the surface. The map shows your current area and takes you to the farm, any shop door, the meadow or the dungeon entrance. Leave buildings and the dungeon before travelling.
+
+## Willowbrook crossing
+
+Choose **Willowbrook crossing** on the map to check shared progress and travel to the lantern. Walk left to a tree, **Gather wood**, then **Pick up wood**. Return to the lantern and choose **Fit 1 wood** or press **R**. Each section costs one wood. You can build all three yourself or share the work with other players across meadows. When the crossing opens, walk right to see the fallen star from the lookout. Your own Whispering Forest bridge remains a separate journey.
+
+At the lookout, choose **Moonstone Hill** or press **R**. Up to eight players from different meadows can meet here with Lumi. If all seats are taken, wait at the lookout and try again. To leave, stand by the glowing gate on the left and choose **Return to Willowbrook** or press **R**. You arrive at Lantern Walk.
+
+### Call the shared Starwarden
+
+On the map, the open Willowbrook crossing shows the current phase on Moonstone Hill. Walk right from the hill gate to the bell and choose **Ring hill bell** or press **R**. Travelers have four seconds to gather and two seconds to watch a star fall east of the bell. You can also join a battle already underway.
+
+Walk toward the guardian and tap **Attack** or press **J**. Everyone on the hill shares the health bar. Watch the floor and jump when **Jump now!** appears, or step outside the marked strip. The guardian retreats after two minutes or if everyone falls. After a victory or retreat, the bell becomes available again in ten seconds. This fight is separate from the personal forest quest and grants no gold or equipment.
+
+You can also help without attacking. Walk left from the bell and choose **Light beacon** or press **R**. The mint strip between the bell and the guardian protects anyone standing inside it for one wave. Light the beacon again after each wave. **Credited** means your help or hit counted for this run.
+
+Each victory leaves a dated story in **Quest journal → Chronicle** in the meadow and lights a star by Lantern Walk. If you helped, choose **Claim journal seal** there, even after reconnecting. Every victory can earn one cosmetic seal. Seals give no combat bonus.
 
 ## Farming and homesteads
 

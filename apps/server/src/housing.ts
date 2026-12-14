@@ -1,19 +1,28 @@
 import type { Client } from "@colyseus/core";
 import { ClientState, matchMaker, ServerError } from "@colyseus/core";
-import type { HomeIntent, HomeReply } from "@rpg/protocol";
+import type { HomeIntent, HomeReply, WorldState } from "@rpg/protocol";
 import {
   blankJournal,
+  HILL_ROOM,
   HOME_REPLY,
   HOME_ROOM,
   ROOM,
   starter,
   TRANSFER,
 } from "@rpg/protocol";
+import { Chat } from "./chat.ts";
+import { Convoy } from "./convoy.ts";
+import { Friends } from "./friends.ts";
 import type { HomeRecord, HomeStore } from "./home-storage.ts";
 import { memoryHomes } from "./home-storage.ts";
+import type { Moderation } from "./moderation.ts";
 import type { Moonfall } from "./moonfall.ts";
+import type { Route, Vote } from "./parties.ts";
+import { Parties } from "./parties.ts";
+import { People } from "./people.ts";
 import type { Runtime } from "./runtime.ts";
 import { ownership } from "./saves.ts";
+import { SignalRate } from "./signals.ts";
 import type { Store } from "./storage.ts";
 
 export type Account = Awaited<ReturnType<Store["claim"]>>;
@@ -32,16 +41,18 @@ export interface Departure {
   account: Account;
   client: Client;
   finish: () => void;
-  prepare: () => Promise<Journey | undefined>;
+  prepare: () => Promise<(() => Journey | undefined) | undefined>;
   ready: () => boolean;
   retire: Retire;
 }
 interface Ticket {
+  convoy: Convoy | undefined;
   expiry: number;
   release: () => void;
   revision: number;
   roomId: string;
   source: Departure;
+  vote: Vote | undefined;
 }
 export function reply(client: Client, message: HomeReply) {
   client.send(HOME_REPLY, message);
@@ -64,6 +75,56 @@ interface Neighborhood {
 }
 
 export class Housing {
+  readonly parties = new Parties(
+    (a, b) => this.store.blocks.denied(a, b),
+    (session) => this.identity(session),
+    (vote, sources) => this.regroup(vote, sources),
+    () => this.store.friends
+  );
+  readonly friends = new Friends(this);
+  readonly people = new People(this);
+  readonly signals = new SignalRate(
+    (a, b) => {
+      const left = this.identity(a);
+      const right = this.identity(b);
+      return Boolean(
+        left &&
+          right &&
+          (this.store.blocks.denied(left, right) ||
+            this.moderation?.allows(left, right) === false)
+      );
+    },
+    (a, b, name, kind) => {
+      if (!this.moderation) {
+        return;
+      }
+      const left = this.identity(a);
+      const right = this.identity(b);
+      if (left && right) {
+        this.moderation.observe(left, right, name, "signal", kind);
+      }
+    }
+  );
+  readonly evictions = new Map<string, (visitor: string) => void>();
+  identity(session: string) {
+    return this.connections.get(session);
+  }
+  revoke(id: string, visitor: string) {
+    this.hide(id, visitor);
+    const room = this.active.get(id);
+    if (!room) {
+      return;
+    }
+    for (const [session, ticket] of this.passes) {
+      if (
+        ticket.roomId === room.roomId &&
+        ticket.source.account.id === visitor
+      ) {
+        this.cancel(session, ticket);
+      }
+    }
+    this.evictions.get(room.roomId)?.(visitor);
+  }
   readonly sessions = ownership();
   readonly store: HomeStore;
   private readonly active = new Map<string, Neighborhood>();
@@ -81,10 +142,32 @@ export class Housing {
   private starting = 0;
   private readonly game: Runtime | undefined;
   readonly auth: Runtime["auth"] | undefined;
-  constructor(game?: Runtime, preview?: Runtime["auth"]) {
+  readonly chat: Chat | undefined;
+  readonly moderation: Moderation | undefined;
+  constructor(
+    game?: Runtime,
+    preview?: Runtime["auth"],
+    moderation?: Moderation,
+    chat = false
+  ) {
+    this.chat =
+      chat && preview && !game && moderation
+        ? new Chat(this, moderation)
+        : undefined;
+    this.moderation = moderation;
     this.game = game;
     this.store = game?.store.homes ?? memoryHomes();
     this.auth = game?.auth ?? preview;
+    this.auth?.onRecovery(async (id) => {
+      // Break a pending convoy before waiting for its ownership queue.
+      for (const [session, ticket] of this.passes) {
+        if (ticket.source.account.id === id) {
+          this.cancel(session, ticket);
+        }
+      }
+      await this.sessions.revoke(id);
+      this.recovery.delete(id);
+    });
   }
   async authenticate(headers: Headers) {
     const user = await this.auth?.current(headers);
@@ -105,10 +188,16 @@ export class Housing {
     }
     return user.id;
   }
-  bind(client: Client, account: Account) {
+  bind(client: Client, account: Account, world: WorldState, route: Route) {
+    this.parties.bind(account.id, client, world, account.look.name, route);
     this.connections.set(client.sessionId, account.id);
   }
   unbind(client: Client) {
+    const id = this.identity(client.sessionId);
+    if (id) {
+      this.parties.unbind(id, client);
+      this.friends.unbind(id, client);
+    }
     this.connections.delete(client.sessionId);
     this.forget(client);
   }
@@ -198,9 +287,12 @@ export class Housing {
   forget(client: Client) {
     this.watchers.delete(client);
   }
-  hide(id: string) {
+  hide(id: string, visitor?: string) {
     this.generation += 1;
     for (const [client, seen] of this.watchers) {
+      if (visitor && this.identity(client.sessionId) !== visitor) {
+        continue;
+      }
       const visible = seen.walk.delete(id);
       if (seen.page.delete(id) || visible) {
         reply(client, { action: "hidden", id });
@@ -208,6 +300,7 @@ export class Housing {
     }
   }
   dispose(id: string, roomId: string) {
+    this.evictions.delete(roomId);
     if (this.active.get(id)?.roomId === roomId) {
       this.active.delete(id);
     }
@@ -238,7 +331,10 @@ export class Housing {
     }
     this.starting += 1;
     try {
-      const room = await matchMaker.createRoom(HOME_ROOM, { id });
+      const room = await matchMaker.createRoom(
+        id === HILL_ROOM ? HILL_ROOM : HOME_ROOM,
+        { id }
+      );
       const entry = { roomId: room.roomId, visitors: new Set<string>() };
       this.active.set(id, entry);
       return entry;
@@ -250,10 +346,20 @@ export class Housing {
     source: Departure,
     seat: Awaited<ReturnType<typeof matchMaker.joinOrCreate>>,
     revision: number,
-    release: () => void
+    release: () => void,
+    vote?: Vote,
+    convoy?: Convoy
   ) {
+    if (this.identity(source.client.sessionId) !== source.account.id) {
+      this.pending.delete(source.retire);
+      release();
+      vote?.end("Trip interrupted. Try again.");
+      return;
+    }
     const { sessionId, roomId } = seat;
     const ticket = {
+      vote,
+      convoy,
       source,
       roomId,
       revision,
@@ -269,13 +375,81 @@ export class Housing {
     source.client.send(TRANSFER, seat);
   }
   private cancel(session: string, ticket: Ticket) {
+    if (this.passes.get(session) !== ticket) {
+      return;
+    }
     this.passes.delete(session);
     this.pending.delete(ticket.source.retire);
     ticket.release();
+    ticket.vote?.end("Trip interrupted. Try again.");
+  }
+  private async regroup(vote: Vote, sources: Departure[]) {
+    if (sources.some((source) => this.pending.has(source.retire))) {
+      vote.end("A player is already travelling.");
+      return;
+    }
+    const convoy = new Convoy(vote, sources.length);
+    const sessions: string[] = [];
+    for (const source of sources) {
+      this.pending.add(source.retire);
+    }
+    vote.abort = () => {
+      convoy.abort();
+      for (const session of sessions) {
+        this.passes.delete(session);
+      }
+      for (const source of sources) {
+        this.pending.delete(source.retire);
+      }
+    };
+    const hill = vote.destination === "hill";
+    await this.serial(hill ? HILL_ROOM : ROOM, async () => {
+      if (!vote.current()) {
+        return;
+      }
+      const listing = hill
+        ? await this.hillListing()
+        : ((await matchMaker.query({ name: ROOM })).find(
+            (room) =>
+              !room.locked && room.maxClients - room.clients >= sources.length
+          ) ?? (await matchMaker.createRoom(ROOM, {})));
+      if (
+        !listing ||
+        listing.locked ||
+        listing.maxClients - listing.clients < sources.length
+      ) {
+        vote.end("Not enough seats. Wait together or try Lantern Walk.");
+        return;
+      }
+      const seats = await Promise.all(
+        sources.map(() =>
+          matchMaker.reserveSeatFor(listing, { transfer: true })
+        )
+      );
+      if (!(vote.current() && sources.every((source) => source.ready()))) {
+        vote.end("Trip interrupted. Try again.");
+        return;
+      }
+      for (const [index, source] of sources.entries()) {
+        const seat = seats[index];
+        if (seat) {
+          sessions.push(seat.sessionId);
+          this.offer(source, seat, 0, () => undefined, vote, convoy);
+        }
+      }
+    });
+  }
+  private async hillListing() {
+    const target = await this.wake(HILL_ROOM);
+    return target && (await matchMaker.getRoomById(target.roomId));
   }
   private async reserve(source: Departure, home: HomeRecord) {
     const guest = home.owner !== source.account.id;
-    if (guest && home.visibility !== "public") {
+    if (
+      guest &&
+      (home.visibility !== "public" ||
+        this.store.blocks.denied(home.owner, source.account.id))
+    ) {
       return unavailable;
     }
     const group = await this.wake(home.id);
@@ -290,6 +464,9 @@ export class Housing {
       return unavailable;
     }
     const seat = await matchMaker.reserveSeatFor(listing, {});
+    if (this.store.blocks.denied(home.owner, source.account.id)) {
+      return unavailable;
+    }
     if (guest) {
       group.visitors.add(seat.sessionId);
     }
@@ -309,7 +486,7 @@ export class Housing {
   }
   async request(
     source: Departure,
-    request: Destination | { action: "return" }
+    request: Destination | { action: "return" } | { action: "hill" }
   ) {
     if (this.pending.has(source.retire) || !source.ready()) {
       reject(source.client, "Wait a moment before travelling.");
@@ -320,6 +497,26 @@ export class Housing {
       if (request.action === "return") {
         const seat = await matchMaker.joinOrCreate(ROOM, { transfer: true });
         this.offer(source, seat, 0, () => undefined);
+        return;
+      }
+      if (request.action === "hill") {
+        await this.serial(HILL_ROOM, async () => {
+          const listing = await this.hillListing();
+          if (!listing || listing.locked || !source.ready()) {
+            this.pending.delete(source.retire);
+            reject(
+              source.client,
+              listing?.locked
+                ? "Moonstone Hill is full. Try again later."
+                : "Travel failed. Please try again."
+            );
+            return;
+          }
+          const seat = await matchMaker.reserveSeatFor(listing, {
+            transfer: true,
+          });
+          this.offer(source, seat, 0, () => undefined);
+        });
         return;
       }
       const { account } = source;
@@ -347,7 +544,7 @@ export class Housing {
     id: string,
     roomId: string,
     home: HomeRecord | undefined,
-    enter: (trip: Journey) => Retire
+    stage: (trip: Journey, index: number) => () => Retire
   ) {
     const ticket = this.passes.get(client.sessionId);
     if (
@@ -360,36 +557,49 @@ export class Housing {
     const { source } = ticket;
     try {
       await this.sessions.move(id, source.retire, async () => {
-        if (!(source.ready() && (await this.valid(source.account)))) {
+        if (!source.ready()) {
           deny();
         }
         if (
           home &&
-          (ticket.revision !== home.accessRevision ||
+          (this.store.blocks.denied(home.owner, id) ||
+            ticket.revision !== home.accessRevision ||
             (home.owner !== id && home.visibility !== "public"))
         ) {
           deny();
         }
-        const trip = await source.prepare();
-        if (
-          !(trip && source.ready()) ||
-          this.passes.get(client.sessionId) !== ticket ||
-          Date.now() >= ticket.expiry
-        ) {
-          deny();
+        const valid = () =>
+          source.ready() &&
+          this.passes.get(client.sessionId) === ticket &&
+          Date.now() < ticket.expiry &&
+          client.state === ClientState.JOINING &&
+          source.client.state === ClientState.JOINED;
+        const prepare = async (index: number) => {
+          if (!(await this.valid(source.account))) {
+            deny();
+          }
+          const snapshot = await source.prepare();
+          return () => {
+            const trip = snapshot?.();
+            if (!(trip && valid())) {
+              deny();
+            }
+            const enter = stage(trip, index);
+            return () => {
+              const retire = enter();
+              this.recover(trip);
+              this.passes.delete(client.sessionId);
+              this.pending.delete(source.retire);
+              source.finish();
+              return retire;
+            };
+          };
+        };
+        if (ticket.convoy) {
+          return await ticket.convoy.arrive(prepare);
         }
-        if (
-          client.state !== ClientState.JOINING ||
-          source.client.state !== ClientState.JOINED
-        ) {
-          deny();
-        }
-        const retire = enter(trip);
-        this.recover(trip);
-        this.passes.delete(client.sessionId);
-        this.pending.delete(source.retire);
-        source.finish();
-        return retire;
+        const build = await prepare(0);
+        return build()();
       });
     } catch {
       this.cancel(client.sessionId, ticket);

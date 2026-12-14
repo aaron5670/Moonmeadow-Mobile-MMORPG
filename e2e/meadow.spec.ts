@@ -30,7 +30,7 @@ test("two browsers join, move by keyboard and touch, then leave", async ({
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page).toHaveTitle("Moonmeadow · Mobile RPG");
   await expect(page.locator("canvas")).toBeVisible();
-  await expect(page.locator("output")).toHaveText("1 online", {
+  await expect(page.locator("#status")).toHaveText("1 online", {
     timeout: 20_000,
   });
   const other = await browser.newPage({
@@ -40,8 +40,8 @@ test("two browsers join, move by keyboard and touch, then leave", async ({
   });
   await enter(other);
   await expect(other.locator("html")).toHaveAttribute("lang", "en");
-  await expect(page.locator("output")).toHaveText("2 online");
-  await expect(other.locator("output")).toHaveText("2 online");
+  await expect(page.locator("#status")).toHaveText("2 online");
+  await expect(other.locator("#status")).toHaveText("2 online");
   const position = async () =>
     Number((await page.locator("#position").innerText()).slice(2));
   const x = await position();
@@ -103,7 +103,7 @@ test("two browsers join, move by keyboard and touch, then leave", async ({
   await page.locator("#lamp").tap();
   await expect(other.locator("#lamp")).toHaveText("Turn on");
   await other.close();
-  await expect(page.locator("output")).toHaveText("1 online", {
+  await expect(page.locator("#status")).toHaveText("1 online", {
     timeout: 20_000,
   });
   expect(errors).toEqual([]);
@@ -202,7 +202,7 @@ test("share a drop and inspect the private stack by touch and keyboard", async (
     viewport: { width: 390, height: 844 },
   });
   await enter(other);
-  await expect(other.locator("output")).toHaveText("2 online");
+  await expect(other.locator("#status")).toHaveText("2 online");
   await page.keyboard.press("e");
   await expect(other.locator("#gather")).toHaveText("Pick up plant fiber");
   await other.screenshot({ path: info.outputPath("drop.png") });

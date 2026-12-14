@@ -39,11 +39,17 @@ import {
   JUMP,
   layout,
   MOVE,
+  PARTY,
+  PEOPLE,
+  partyReply,
+  peopleReply,
   READY,
   REPLACED,
   ROOM,
   roomAt,
+  SIGNAL,
   STREAM,
+  signalCue,
   TRANSFER,
   TRAVELLED,
   transferSeat,
@@ -51,6 +57,7 @@ import {
   World,
 } from "@rpg/protocol";
 import { defaults } from "../src/character.ts";
+import { Convoy } from "../src/convoy.ts";
 import { Housing } from "../src/housing.ts";
 import { previewAccounts } from "../src/preview.ts";
 import { createGameServer } from "../src/server.ts";
@@ -99,6 +106,10 @@ async function play(t: TestContext, client: Client, joining = meadow(client)) {
     await room.leave();
   });
   const replies: HomeReply[] = [];
+  const parties: ReturnType<typeof partyReply.parse>[] = [];
+  room.onMessage<unknown>(PARTY, (raw) => parties.push(partyReply.parse(raw)));
+  const panels: ReturnType<typeof peopleReply.parse>[] = [];
+  room.onMessage<unknown>(PEOPLE, (raw) => panels.push(peopleReply.parse(raw)));
   const passes: SeatReservation[] = [];
   const bags: Inventory[] = [];
   const supplies: Household[] = [];
@@ -156,7 +167,7 @@ async function play(t: TestContext, client: Client, joining = meadow(client)) {
   const chunks = await next(terrain, STREAM);
   await t.waitFor(() => assert.ok(self()));
   const home = room.name === HOME_ROOM;
-  assert.equal(room.state.home, home);
+  assert.equal(room.state.area, home ? "home" : "meadow");
   assert.equal(room.state.gardens.size, home ? 1 : 0);
   assert.ok(stateBytes > 0);
   if (home) {
@@ -179,6 +190,18 @@ async function play(t: TestContext, client: Client, joining = meadow(client)) {
     closed,
     hidden,
     passes,
+    panels,
+    parties,
+    party(intent?: unknown) {
+      if (intent) {
+        room.send(PARTY, intent);
+      }
+      return next(parties, PARTY);
+    },
+    people(intent: unknown = { action: "list" }) {
+      room.send(PEOPLE, intent);
+      return next(panels, PEOPLE);
+    },
     reply(intent?: unknown) {
       if (intent) {
         room.send(HOME, intent);
@@ -620,16 +643,39 @@ test("cottage visits share decor, reject stale or remote writes and protect ches
     action: "error",
     message: "That room is unavailable.",
   });
+  const received: string[] = [];
+  const own: string[] = [];
+  home.room.onMessage<unknown>(SIGNAL, (raw) =>
+    own.push(signalCue.parse(raw).kind)
+  );
+  guest.room.onMessage<unknown>(SIGNAL, (raw) =>
+    received.push(signalCue.parse(raw).kind)
+  );
+  home.room.send(SIGNAL, "nope");
+  home.room.send(SIGNAL, { kind: "help", from: guest.room.sessionId });
+  home.room.send(SIGNAL, "help");
+  home.room.send(SIGNAL, "coming");
+  await t.waitFor(() => assert.deepEqual(received, ["help"]));
   home.room.send(DOOR, { from: 0, to: 1 });
   assert.deepEqual(await home.reply(), { action: "door" });
   const location = (player: Session) =>
     roomAt(player.self() ?? { x: 0, y: 500 });
   await t.waitFor(() => assert.equal(location(home), 1));
+  guest.room.send(SIGNAL, "coming");
+  await t.waitFor(() => assert.deepEqual(received, ["help", "coming"]));
   await delay(390);
+  assert.deepEqual(own, ["help"]);
   guest.room.send(DOOR, { from: 0, to: 1 });
   assert.deepEqual(await guest.reply(), { action: "door" });
   await t.waitFor(() => assert.equal(location(guest), 1));
+  home.room.send(SIGNAL, "mute");
+  await delay(3050);
+  guest.room.send(SIGNAL, "thanks");
+  await t.waitFor(() =>
+    assert.deepEqual(received, ["help", "coming", "thanks"])
+  );
   assert.equal(await home.farm(arrange), "");
+  assert.deepEqual(own, ["help"]);
   await t.waitFor(() =>
     assert.equal(
       layout.parse(JSON.parse(guest.yard()?.layout ?? "[]"))[0]?.slots[2],
@@ -696,3 +742,369 @@ function seasonFromBag(bag: Inventory | undefined) {
   assert.ok(item);
   return item;
 }
+
+test("a block removes only the target visitor and cancels held access", async (t) => {
+  const owner = await account("Oakley");
+  const host = await trip(await play(t, owner.client), start);
+  const [a, b, c] = await players(t, 3, "Berry");
+  assert.ok(a && b && c);
+  const query = { ...browse, name: "Oakley" };
+  const [entry] = await directory(a, query);
+  assert.ok(entry);
+  const visit = { action: "visit", id: entry.id } as const;
+  const [visitor, other, held] = await Promise.all([
+    trip(a, visit),
+    trip(b, visit),
+    trip(c, visit),
+  ]);
+  await t.waitFor(() => assert.equal(host.room.state.players.size, 4));
+  assert.equal((await visitor.people()).host, "Oakley");
+  assert.equal(
+    (await host.people({ action: "block", name: "Berry0", extra: true }))
+      .message,
+    "Invalid player request."
+  );
+  assert.equal(
+    (await host.people({ action: "block", name: "Ghost" })).message,
+    "Refresh the player list and try again."
+  );
+  const blocked = await host.people({ action: "block", name: "Berry0" });
+  assert.deepEqual(blocked.blocked, ["Berry0"]);
+  assert.equal(blocked.message, "Berry0 blocked.");
+  await t.waitFor(() => assert.deepEqual(visitor.closed, [EVICTED]));
+  const token = held.room.reconnectionToken;
+  await held.room.leave(false);
+  await t.waitFor(() => assert.equal(host.room.state.players.size, 2));
+  await delay(550);
+  assert.equal(
+    (await host.people({ action: "block", name: "Berry2" })).message,
+    "Berry2 blocked."
+  );
+  await assert.rejects(held.client.reconnect<WorldState>(token, World));
+  const safe = await play(t, visitor.client);
+  assert.equal(safe.self()?.x, WALK_X);
+  assert.deepEqual(await directory(safe, query), []);
+  await delay(390);
+  assert.deepEqual(await safe.reply(visit), unavailable);
+  assert.deepEqual(other.panels, []);
+  assert.equal(other.room.state.players.size, 2);
+  assert.deepEqual(other.closed, []);
+  assert.equal((await other.people()).host, "Oakley");
+  await host.room.leave();
+  assert.equal(
+    (await other.people({ action: "block", name: "Oakley" })).message,
+    "Oakley blocked."
+  );
+  await t.waitFor(() => assert.deepEqual(other.closed, [EVICTED]));
+});
+
+test("nearby policy survives login, removes signals both ways and invalidates a pass even after unblock", async (t) => {
+  const owner = await account("Sprig");
+  const home = await trip(await play(t, owner.client), start);
+  await home.room.leave();
+  const host = await play(t, owner.client);
+  const [guest, observer] = await players(t, 2, "Wren");
+  assert.ok(guest && observer);
+  const query = { ...browse, name: "Sprig" };
+  const [entry] = await directory(guest, query);
+  assert.ok(entry);
+  const visit = { action: "visit", id: entry.id } as const;
+  const pass = await guest.reserve(visit);
+  await t.waitFor(() => assert.equal(host.room.state.players.size, 3));
+  assert.ok((await host.people()).nearby.includes("Wren0"));
+  assert.equal(
+    (await host.people({ action: "block", name: "Wren0" })).message,
+    "Wren0 blocked."
+  );
+  await t.waitFor(() => assert.deepEqual(guest.hidden, [entry.id]));
+  const watch = (session: Session) => {
+    const cues: string[] = [];
+    session.room.onMessage<unknown>(SIGNAL, (raw) =>
+      cues.push(signalCue.parse(raw).kind)
+    );
+    return cues;
+  };
+  const mine = watch(host);
+  const theirs = watch(guest);
+  const others = watch(observer);
+  host.room.send(SIGNAL, "help");
+  guest.room.send(SIGNAL, "thanks");
+  await t.waitFor(() => assert.equal(others.length, 2));
+  assert.deepEqual(mine, ["help"]);
+  assert.deepEqual(theirs, ["thanks"]);
+  await host.room.leave();
+  const back = await play(t, owner.client);
+  assert.deepEqual((await back.people()).blocked, ["Wren0"]);
+  assert.equal(
+    (await back.people({ action: "unblock", name: "Wren0" })).message,
+    "Wren0 unblocked."
+  );
+  await assert.rejects(
+    guest.client.consumeSeatReservation<WorldState>(pass, World)
+  );
+  await delay(550);
+  assert.deepEqual(await directory(guest, query), [entry]);
+});
+
+async function partyGuest(t: TestContext, name: string) {
+  return play(t, (await account(name)).client);
+}
+async function offer(from: Session, target: Session) {
+  const name = target.self()?.name;
+  assert.equal(
+    (await from.party({ action: "invite", name })).message,
+    `Invited ${name} for 30 seconds.`
+  );
+  const invite = await target.party();
+  assert.equal(invite.offer?.name, from.self()?.name);
+  assert.deepEqual(invite.members, []);
+  assert.ok(invite.offer?.token);
+  return { action: "accept", token: invite.offer.token };
+}
+
+test("party consent ends on a block even without a home and cannot be replayed", async (t) => {
+  const host = await partyGuest(t, "Jasper");
+  const guestA = await partyGuest(t, "Basil");
+  assert.equal(
+    (await host.party({ action: "invite", name: "Basil", bad: true })).message,
+    "Invalid party request."
+  );
+  const first = await offer(host, guestA);
+  assert.equal(
+    (await guestA.party({ ...first, action: "decline" })).message,
+    "Invitation declined."
+  );
+  assert.equal((await host.party()).message, "Basil declined.");
+  const second = await offer(host, guestA);
+  assert.equal((await guestA.party(first)).offer?.token, second.token);
+  await host.people();
+  assert.equal(
+    (await host.people({ action: "block", name: "Basil" })).message,
+    "Basil blocked."
+  );
+  assert.equal((await guestA.party()).offer, undefined);
+  assert.equal((await guestA.party(second)).message, "Invitation unavailable.");
+  assert.equal(
+    (await host.party({ action: "invite", name: "Basil" })).message,
+    "Invitation unavailable."
+  );
+  assert.equal(
+    (await guestA.party({ action: "invite", name: "Jasper" })).message,
+    "Invitation unavailable."
+  );
+});
+
+test("last party seat is atomic, leader succeeds in join order, a new device cannot inherit consent", async (t) => {
+  const host = await partyGuest(t, "SorrelII");
+  const one = await partyGuest(t, "Mint");
+  const two = await partyGuest(t, "Juniper");
+  const three = await partyGuest(t, "Fennel");
+  const four = await partyGuest(t, "Clove");
+  const observer = await partyGuest(t, "Bay");
+  const first = await offer(host, one);
+  assert.equal((await one.party(first)).members.length, 2);
+  await host.party();
+  assert.equal((await one.party(first)).message, "Invitation unavailable.");
+  assert.equal(
+    (await one.party({ action: "disband" })).message,
+    "Party action unavailable."
+  );
+  await two.party(await offer(host, two));
+  await host.party();
+  await one.party();
+  const a = await offer(host, three);
+  const b = await offer(host, four);
+  const result = await Promise.all([three.party(a), four.party(b)]);
+  assert.deepEqual(
+    result
+      .map((reply) => reply.members.length)
+      .sort((left, right) => left - right),
+    [0, 4]
+  );
+  assert.equal((await host.party()).members.length, 4);
+  await one.party();
+  await two.party();
+  await two.party({ action: "ready", value: true });
+  assert.equal((await host.party()).members[2]?.ready, true);
+  await one.party();
+  assert.equal((await host.party({ action: "leave" })).members.length, 0);
+  assert.equal((await one.party()).members[0]?.name, "Mint");
+  await two.party();
+  const replacement = await play(t, one.client);
+  await t.waitFor(() => assert.ok(one.closed.includes(REPLACED)));
+  const roster = (await two.party()).members;
+  assert.equal(roster.length, 2);
+  assert.equal(roster[0]?.name, "Juniper");
+  assert.equal(roster[0]?.ready, true);
+  assert.equal((await two.party({ action: "disband" })).members.length, 0);
+  assert.deepEqual(replacement.parties, []);
+  assert.deepEqual(observer.parties, []);
+  assert.equal("party" in observer.room.state, false);
+});
+
+test("an unanswered party offer expires on the server", async (t) => {
+  const from = await partyGuest(t, "Anise");
+  const to = await partyGuest(t, "Cumin");
+  const intent = await offer(from, to);
+  await t.waitFor(() => assert.ok(to.parties.length), {
+    interval: 100,
+    timeout: 35_000,
+  });
+  assert.equal((await to.party()).message, "Invitation expired.");
+  assert.equal((await to.party(intent)).message, "Invitation unavailable.");
+});
+
+async function pairUp(t: TestContext, a: string, b: string) {
+  const leader = await partyGuest(t, a);
+  const partner = await partyGuest(t, b);
+  await partner.party(await offer(leader, partner));
+  await leader.party();
+  return { leader, partner };
+}
+
+async function propose(
+  leader: Session,
+  partner: Session,
+  destination = "walk"
+) {
+  const proposal = await leader.party({ action: "propose", destination });
+  const { trip: vote } = await partner.party();
+  assert.ok(vote);
+  assert.deepEqual(vote, proposal.trip);
+  assert.equal(vote.destination, destination);
+  assert.equal(vote.count, 0);
+  const confirm = { action: "confirm", token: vote.token };
+  assert.equal((await leader.party(confirm)).trip?.confirmed, true);
+  assert.equal((await partner.party()).trip?.confirmed, false);
+  assert.equal(leader.passes.length, 0);
+  return confirm;
+}
+async function reserveTogether(leader: Session, partner: Session) {
+  const confirm = await propose(leader, partner);
+  await partner.party(confirm);
+  assert.equal((await leader.party()).trip?.count, 2);
+  const seats = await Promise.all(
+    [leader, partner].map((s) =>
+      s.t.waitFor(() => {
+        const pass = s.passes.shift();
+        assert.ok(pass);
+        return pass;
+      })
+    )
+  );
+  const [a, b] = seats;
+  assert.ok(a && b);
+  assert.equal(a.roomId, b.roomId);
+  return { a, b, token: confirm.token };
+}
+
+test("party trip expires if only one member connects and rejects a stale writer on retry", async (t) => {
+  const { leader, partner } = await pairUp(t, "Berry", "Flora");
+  const { a, b } = await reserveTogether(leader, partner);
+  await assert.rejects(leader.client.consumeSeatReservation(a, World));
+  await assert.rejects(partner.client.consumeSeatReservation(b, World));
+  assert.equal((await partner.party()).message, "Trip interrupted. Try again.");
+  assert.ok(leader.self() && partner.self());
+  await leader.party();
+  const next = await reserveTogether(leader, partner);
+  const stale = t.mock.method(
+    Housing.prototype,
+    "valid",
+    () => Promise.resolve(false),
+    { times: 1 }
+  );
+  await Promise.all([
+    assert.rejects(leader.client.consumeSeatReservation(next.a, World)),
+    assert.rejects(partner.client.consumeSeatReservation(next.b, World)),
+  ]);
+  assert.equal(stale.mock.callCount(), 1);
+  assert.equal((await partner.party()).message, "Trip failed. Try again.");
+  assert.equal(leader.closed.length + partner.closed.length, 0);
+});
+
+test("party trip from a private home reunites at Lantern Walk without sharing home access or a second writer", async (t) => {
+  const { leader, partner } = await pairUp(t, "Cricket", "Harper");
+  const home = await trip(partner, { action: "create", visibility: "private" });
+  await home.party();
+  assert.equal(
+    (await leader.party({ action: "propose", destination: "home" })).message,
+    "Invalid party request."
+  );
+  await assert.rejects(leader.client.joinById(home.room.roomId, {}, World));
+  await delay(380);
+  const { a, b } = await reserveTogether(leader, home);
+  const [one, two] = await Promise.all([
+    play(t, leader.client, leader.client.consumeSeatReservation(a, World)),
+    home.client.consumeSeatReservation<WorldState>(b, World),
+  ]);
+  two.reconnection.enabled = false;
+  two.onMessage("*", () => undefined);
+  await t.waitFor(() => assert.ok(one.room.state.players.has(two.sessionId)));
+  assert.equal(one.self()?.x, WALK_X);
+  assert.equal((await one.party()).members.length, 2);
+  await t.waitFor(() => assert.deepEqual(home.closed, [TRAVELLED]));
+  await t.waitFor(() => assert.deepEqual(leader.closed, [TRAVELLED]));
+  await two.leave();
+  const restored = await play(t, partner.client);
+  assert.equal(restored.self()?.x, WALK_X);
+  await t.waitFor(() => assert.ok(!one.room.state.players.has(two.sessionId)));
+  await assert.rejects(home.client.consumeSeatReservation(b, World));
+});
+
+test("party trip declines after reservation, stale confirmation and leader drop cancel travel", async (t) => {
+  const { leader, partner } = await pairUp(t, "Daylily", "Toffee");
+  const { a, b, token } = await reserveTogether(leader, partner);
+  assert.equal(
+    (await partner.party({ action: "cancel", token })).message,
+    "Trip cancelled."
+  );
+  await leader.party();
+  await assert.rejects(leader.client.consumeSeatReservation(a, World));
+  await assert.rejects(partner.client.consumeSeatReservation(b, World));
+  assert.ok(leader.self() && partner.self());
+  const confirm = await propose(leader, partner, "hill");
+  assert.equal(
+    (await partner.party({ action: "confirm", token })).message,
+    "Trip unavailable."
+  );
+  await partner.party(confirm);
+  await leader.party();
+  assert.equal(
+    (await partner.party()).message,
+    "Everyone must stand at the open Moonstone Hill gate."
+  );
+  await leader.party();
+  await propose(leader, partner);
+  leader.room.connection.close();
+  assert.equal(
+    (await partner.party()).message,
+    "A player disconnected. Trip cancelled."
+  );
+  assert.equal(partner.passes.length, 0);
+});
+
+test("party trip releases all waiters if the second destination cannot be staged", {
+  timeout: 2000,
+}, async () => {
+  let published = false;
+  const convoy = new Convoy({ current: () => true, end: () => undefined }, 2);
+  const requests = [0, 1].map(() =>
+    convoy.arrive((index) =>
+      Promise.resolve(() => {
+        if (index === 1) {
+          throw new Error("Cannot construct actor");
+        }
+        return () => {
+          published = true;
+          return () => Promise.resolve();
+        };
+      })
+    )
+  );
+  await Promise.all(
+    requests.map((request) =>
+      assert.rejects(request, { message: "Trip cancelled" })
+    )
+  );
+  assert.equal(published, false);
+});

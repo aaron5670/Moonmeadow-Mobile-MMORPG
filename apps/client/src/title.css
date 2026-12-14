@@ -52,6 +52,7 @@ dialog input:not([type="range"]) {
   background: linear-gradient(90deg, transparent, #ffda7d, transparent);
 }
 #opening button,
+#rescue button.primary,
 #access button.primary {
   width: min(100%, 264px);
   height: 48px;
@@ -67,6 +68,7 @@ dialog input:not([type="range"]) {
   display: block;
 }
 #opening .primary,
+#rescue button.primary,
 #access button.primary {
   color: #3a2036;
   background: #ffc269;
@@ -181,14 +183,17 @@ dialog input:not([type="range"]) {
     height: 44px;
   }
 }
+#rescue,
 #access {
   width: min(350px, 94vw);
   padding: 18px;
 }
+#rescue label:not([hidden]),
 #access label:not([hidden]) {
   display: block;
   margin: 14px 0;
 }
+#rescue input,
 #access input,
 #new-password {
   box-sizing: border-box;
@@ -259,5 +264,58 @@ dialog input:not([type="range"]) {
   #look #nickname,
   #look #new-password {
     margin-top: 2px;
+  }
+}
+#rescue {
+  font-size: 13px;
+  line-height: 1.5;
+}
+#issued-code:not([hidden]) {
+  display: block;
+  margin: 12px 0;
+  padding: 12px;
+  font: bold 16px / 1.6 monospace;
+  color: #b5ffe2;
+  background: #11132d;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+}
+@supports (user-select: text) {
+  #issued-code {
+    user-select: text;
+  }
+}
+#close-rescue {
+  width: 44px;
+}
+#rescue-form button:not([hidden]),
+#recover-account:not([hidden]),
+#rescue-done:not([hidden]) {
+  display: block;
+  width: 100%;
+  margin: 10px auto 0;
+}
+@media (orientation: landscape) and (min-width: 600px) {
+  #rescue:has(#rescue-name:enabled) {
+    width: min(94vw, 640px);
+    padding: 10px 16px;
+  }
+  #rescue:has(#rescue-name:enabled) #rescue-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 14px;
+    align-items: end;
+  }
+  #rescue:has(#rescue-name:enabled) label,
+  #rescue:has(#rescue-name:enabled) button:not([hidden]) {
+    margin: 0;
+  }
+  #rescue-help {
+    margin: 8px 0 12px;
+  }
+  #rescue-result:empty {
+    display: none;
   }
 }

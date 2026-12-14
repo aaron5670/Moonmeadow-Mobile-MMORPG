@@ -110,8 +110,8 @@ export function wardrobe(
   };
   feedback.textContent = "";
   required("#permanent").textContent = registered
-    ? "Your username and look are permanent."
-    : "Your username and look are permanent. Add a password later to play on other devices.";
+    ? "Your username and look are permanent. Get a recovery code in the game menu after joining."
+    : "Your username and look are permanent. Add a password before switching devices. Losing browser data can lock you out.";
   refresh();
   dialog.showModal();
   const cancel = required<HTMLButtonElement>("#cancel");

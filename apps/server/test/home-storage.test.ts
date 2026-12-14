@@ -121,7 +121,64 @@ test("PostgreSQL supports a fourteenth home and paged, bounded discovery", {
       assert.ok(home);
       assert.equal(home.visibility, "private");
       await directoryChecks(store.homes, account);
+      const [pin] = await store.homes.list(account.id, {
+        action: "list",
+        mode: "favorites",
+      });
+      assert.ok(pin);
+      const target = await store.homes.get(pin.id);
+      assert.ok(target);
+      const person = { id: target.owner, name: target.name };
+      assert.equal(
+        await store.homes.blocks.change(
+          { ...account, writer: randomUUID() },
+          person,
+          true
+        ),
+        undefined
+      );
+      assert.equal(store.homes.blocks.denied(account.id, person.id), false);
+      const actor = { ...account, name: account.look.name };
+      assert.equal(
+        await store.homes.friends.change(
+          { ...actor, writer: randomUUID() },
+          person,
+          true
+        ),
+        false
+      );
+      assert.ok(await store.homes.friends.change(actor, person, true));
+      assert.ok(await store.homes.friends.visibility(actor, false));
+      const savedFriends = (await storage(tx, schema)).homes.friends;
+      assert.deepEqual(savedFriends.list(actor.id), [person]);
+      assert.deepEqual(savedFriends.list(person.id), [
+        { id: account.id, name: actor.name },
+      ]);
+      assert.equal(savedFriends.visible(actor.id), false);
+      assert.ok(await store.homes.blocks.change(account, person, true));
       const restart = await storage(tx, schema);
+      assert.equal(restart.homes.blocks.denied(person.id, account.id), true);
+      assert.deepEqual(restart.homes.friends.list(actor.id), []);
+      assert.equal(
+        await restart.homes.friends.change(actor, person, true),
+        false
+      );
+      assert.deepEqual(
+        await restart.homes.list(account.id, {
+          action: "list",
+          mode: "browse",
+          name: person.name,
+        }),
+        []
+      );
+      assert.equal(await restart.homes.favorite(account, pin.id, true), false);
+      assert.ok(await restart.homes.blocks.change(account, person, false));
+      const [entry] = await restart.homes.list(account.id, {
+        action: "list",
+        mode: "browse",
+        name: person.name,
+      });
+      assert.equal(entry?.pinned, false);
       const restored = await restart.homes.own(guest.id);
       assert.deepEqual(restored?.garden, newGarden(account.look.name));
       assert.equal(restored?.id, home.id);
@@ -134,4 +191,61 @@ test("PostgreSQL supports a fourteenth home and paged, bounded discovery", {
   } finally {
     await sql.end();
   }
+});
+
+test("failed block keeps consent, a successful block removes pins and discovery in both directions", async () => {
+  const homes = memoryHomes();
+  const a = { id: "one", writer: "one", name: "One" };
+  const b = { id: "two", writer: "two", name: "Two" };
+  const left = await homes.create(a, a.name, "public");
+  const right = await homes.create(b, b.name, "public");
+  assert.ok(left && right);
+  assert.ok(await homes.favorite(a, right.id, true));
+  assert.ok(await homes.favorite(b, left.id, true));
+  assert.equal(
+    await homes.blocks.change({ ...a, writer: "stale" }, b, true),
+    undefined
+  );
+  assert.equal(homes.blocks.denied(a.id, b.id), false);
+  assert.ok(await homes.blocks.change(a, b, true));
+  assert.equal(homes.blocks.denied(b.id, a.id), true);
+  assert.equal(await homes.favorite(b, left.id, true), false);
+  await Promise.all(
+    (["browse", "random", "walk", "favorites"] as const).map((mode) =>
+      Promise.all(
+        [a, b].map(async (actor) =>
+          assert.deepEqual(
+            await homes.list(actor.id, { action: "list", mode }),
+            []
+          )
+        )
+      )
+    )
+  );
+  assert.ok(await homes.blocks.change(b, a, true));
+  assert.ok(await homes.blocks.change(a, b, false));
+  assert.equal(homes.blocks.denied(a.id, b.id), true);
+  assert.ok(await homes.blocks.change(b, a, false));
+  assert.equal(homes.blocks.denied(a.id, b.id), false);
+  await Promise.all(
+    [a, b].map(async (actor) => {
+      const [entry] = await homes.list(actor.id, {
+        action: "list",
+        mode: "random",
+      });
+      assert.equal(entry?.pinned, false);
+    })
+  );
+});
+
+test("a block racing friendship removes consent in both directions", async () => {
+  const { blocks, friends } = memoryHomes();
+  const a = { id: "a", writer: "a", name: "Rosa" };
+  const b = { id: "b", writer: "b", name: "Juniper" };
+  await Promise.all([friends.change(a, b, true), blocks.change(b, a, true)]);
+  assert.deepEqual(friends.list(a.id), []);
+  assert.deepEqual(friends.list(b.id), []);
+  assert.equal(await friends.change(a, b, true), false);
+  assert.ok(await blocks.change(b, a, false));
+  assert.deepEqual(friends.list(a.id), []);
 });

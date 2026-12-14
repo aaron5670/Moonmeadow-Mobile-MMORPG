@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
-import { enter } from "./enter.js";
+import { enter, watchRoom } from "./enter.js";
 
 // Listen at Phaser's real output, including the final mute and volume controls.
 function listen() {
@@ -128,17 +128,7 @@ test("failed healing and another player's jumps stay quiet, reconnect restores o
   browser,
 }) => {
   test.setTimeout(45_000);
-  await page.addInitScript(() => {
-    const { send } = WebSocket.prototype;
-    let room: WebSocket | undefined;
-    WebSocket.prototype.send = function (data) {
-      if (new URL(this.url).searchParams.has("sessionId")) {
-        room = this;
-      }
-      send.call(this, data);
-    };
-    window.addEventListener("drop-room", () => room?.close(4010));
-  });
+  await watchRoom(page);
   await startGame(page);
   const root = page.locator("html");
   const status = page.locator("#status");

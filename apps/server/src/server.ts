@@ -5,18 +5,31 @@ import {
   defineServer,
 } from "@colyseus/core";
 import { WebSocketTransport } from "@colyseus/ws-transport";
-import { HOME_ROOM, ROOM } from "@rpg/protocol";
+import { HILL_ROOM, HOME_ROOM, ROOM } from "@rpg/protocol";
+import { previewChronicle } from "./chronicle.ts";
+import { Crossing } from "./crossing.ts";
+import type { HillNews } from "./guardian.ts";
+import { hillRoom } from "./hill.ts";
 import { homeRoom } from "./homestead.ts";
 import { Housing } from "./housing.ts";
 import { Meadow } from "./meadow.ts";
+import type { Moderation } from "./moderation.ts";
 import type { Runtime } from "./runtime.ts";
 
-export function createGameServer(game?: Runtime, preview?: Runtime["auth"]) {
+export function createGameServer(
+  game?: Runtime,
+  preview?: Runtime["auth"],
+  options: { moderation?: Moderation; chat?: boolean } = {}
+) {
   const auth = game?.auth ?? preview;
-  const housing = new Housing(game, preview);
+  const housing = new Housing(game, preview, options.moderation, options.chat);
+  const crossing = new Crossing(game?.store.crossing);
+  const news: HillNews = {
+    chronicle: game?.store.chronicle ?? previewChronicle(),
+  };
   class Region extends Meadow {
     constructor() {
-      super(game, housing);
+      super(game, housing, crossing, news);
     }
   }
   return defineServer({
@@ -30,6 +43,7 @@ export function createGameServer(game?: Runtime, preview?: Runtime["auth"]) {
     }),
     rooms: {
       [ROOM]: defineRoom(Region),
+      [HILL_ROOM]: defineRoom(hillRoom(game, housing, crossing, news)),
       [HOME_ROOM]: defineRoom(homeRoom(housing)),
     },
     routes: createRouter({

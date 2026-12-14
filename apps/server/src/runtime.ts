@@ -1,5 +1,6 @@
 import { gathering } from "./gathering.ts";
 import { guests } from "./guest.ts";
+import { carve } from "./hollow.ts";
 
 import type { Store } from "./storage.ts";
 import { workshop } from "./workshop.ts";
@@ -11,7 +12,7 @@ export function runtime(store: Store, origin: string | undefined) {
     auth: guests(store, origin),
 
     gathering: gathering(
-      store.level.props,
+      carve(store.level).props,
       store.gathering,
       store.activeHarvests
     ),

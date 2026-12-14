@@ -15,6 +15,7 @@ import type {
 import {
   goodsFromFarm,
   HOME_X,
+  inCrossing,
   inForest,
   positions,
   ROOM_Y,
@@ -107,7 +108,7 @@ export function atlas(
   let chosen = initialSelection();
   let supplies: Household | undefined;
   function door(to: number) {
-    if (!(hero && world?.home) || travelling || pending) {
+    if (!(hero && world?.area === "home") || travelling || pending) {
       return;
     }
     travelling = true;
@@ -131,6 +132,8 @@ export function atlas(
   let pending: FarmIntent | undefined;
   let travelling = false;
   let ready = 0;
+  let drawnCrossing = -1;
+  let drawnPhase = "";
   let drawnRevision = -1;
   let drawnSeason = "";
   let drawnMeal = "";
@@ -217,7 +220,7 @@ export function atlas(
       case "homes":
         return homes.panel;
       default:
-        if (state.home) {
+        if (state.area === "home") {
           return homeView(
             details,
             player.grounded && Math.abs(player.x - HOME_X) <= 144,
@@ -232,7 +235,7 @@ export function atlas(
           state,
           details,
           bag,
-          inForest(player),
+          inForest(player) || inCrossing(player),
           choose,
           () => show("create"),
           () => browse(),
@@ -244,13 +247,15 @@ export function atlas(
     if (!(world && hero && info)) {
       return;
     }
+    drawnCrossing = world.crossing;
+    drawnPhase = world.hillPhase;
     drawnRevision = world.gardens.get("yard")?.revision ?? 0;
     drawnSeason = season(world.epoch).name;
     drawnMeal = hero.meal;
     const bar = part("div", "");
     bar.className = "topline";
     const heading =
-      world.home && (active === "map" || active === "farm")
+      world.area === "home" && (active === "map" || active === "farm")
         ? title(world, info)
         : headings[active];
     bar.append(
@@ -265,7 +270,12 @@ export function atlas(
     bar.append(action("Close", () => dialog.close()));
     const next = panel(world, hero, info);
     view.replaceChildren(bar, next);
-    if (active === "map" && !world.home && !inForest(hero)) {
+    if (
+      active === "map" &&
+      world.area !== "home" &&
+      !inForest(hero) &&
+      !inCrossing(hero)
+    ) {
       view.insertBefore(illustration(hero.x), next);
     }
     clocks();
@@ -325,7 +335,7 @@ export function atlas(
     ) {
       return;
     }
-    if (world.home) {
+    if (world.area === "home") {
       if (roomAt(hero)) {
         openRoom();
       } else if (canFarm(hero, info)) {
@@ -341,7 +351,7 @@ export function atlas(
   tend.addEventListener(
     "click",
     () => {
-      if (world?.home && !info?.owner && hero && !roomAt(hero)) {
+      if (world?.area === "home" && !info?.owner && hero && !roomAt(hero)) {
         request({ action: "return" });
       } else {
         interact();
@@ -484,7 +494,7 @@ export function atlas(
     }
   }
   function discover(state: WorldState, player: Hero, time: number) {
-    if (state.home || time < lookupAt || travelling) {
+    if (state.area !== "meadow" || time < lookupAt || travelling) {
       return;
     }
     if (query) {
@@ -508,7 +518,7 @@ export function atlas(
     if (!player.grounded) {
       return "";
     }
-    if (state.home) {
+    if (state.area === "home") {
       if (roomAt(player)) {
         return "Cottage rooms";
       }
@@ -524,7 +534,11 @@ export function atlas(
     return home ? `Visit ${home.name}` : "";
   }
   function actions(state: WorldState, player: Hero) {
-    const hide = (player.y > 480 && !inForest(player)) || !player.hp || !info;
+    const hide =
+      state.area === "hill" ||
+      (player.y > 480 && !inForest(player) && !inCrossing(player)) ||
+      !player.hp ||
+      !info;
     if (open.hidden !== hide) {
       open.hidden = hide;
     }
@@ -534,7 +548,9 @@ export function atlas(
       tend.hidden = !label;
     }
     const waiting =
-      state.home && !info?.owner && (travelling || scene.time.now < ready);
+      state.area === "home" &&
+      !info?.owner &&
+      (travelling || scene.time.now < ready);
     if (tend.disabled !== waiting) {
       tend.disabled = waiting;
     }
@@ -544,7 +560,7 @@ export function atlas(
     showLocation(state, player);
   }
   function showLocation(state: WorldState, player: Hero) {
-    if (state.home && info) {
+    if (state.area === "home" && info) {
       const room = roomAt(player);
       const name = room
         ? `${title(state, info)} · ${roomNames[room]}`
@@ -559,6 +575,13 @@ export function atlas(
     }
   }
   function timers(state: WorldState, player: Hero) {
+    if (
+      dialog.open &&
+      active === "map" &&
+      (drawnCrossing !== state.crossing || drawnPhase !== state.hillPhase)
+    ) {
+      render();
+    }
     if (lastSecond === state.epoch && buff.hidden === !player.meal) {
       return;
     }
@@ -616,7 +639,7 @@ export function atlas(
       if (garden) {
         cottage.draw(garden, roomAt(player));
       }
-      if (!(state.home && roomAt(player))) {
+      if (state.area !== "hill" && !(state.area === "home" && roomAt(player))) {
         worldView.draw(state, walk);
       }
       actions(state, player);
@@ -624,6 +647,7 @@ export function atlas(
       if (!dialog.open) {
         return;
       }
+
       if (active === "farm" && info && !canFarm(player, info)) {
         dialog.close();
         return;

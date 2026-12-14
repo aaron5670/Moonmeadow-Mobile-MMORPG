@@ -1,6 +1,7 @@
 import { schema, t } from "@colyseus/schema";
 import { z } from "zod";
 import { cottageActions } from "./cottage.ts";
+import { crossing } from "./crossing.ts";
 import { gateX } from "./hollow.ts";
 import { WALK_X } from "./homes.ts";
 import { forest } from "./moonfall.ts";
@@ -66,6 +67,7 @@ export const farmIntent = z.discriminatedUnion("action", [
 ]);
 export type FarmIntent = z.infer<typeof farmIntent>;
 export const routeIntent = z.enum([
+  "crossing",
   "forest",
   "moonstone",
   "meadow",
@@ -75,6 +77,9 @@ export const routeIntent = z.enum([
 ]);
 export type Route = z.infer<typeof routeIntent>;
 export function destination(route: Route) {
+  if (route === "crossing") {
+    return crossing.site;
+  }
   if (route === "forest") {
     return forest.berries;
   }

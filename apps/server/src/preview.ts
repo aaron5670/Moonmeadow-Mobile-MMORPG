@@ -19,7 +19,13 @@ export function previewMode(
 export function previewAccounts(mode: "dev" | "test") {
   const users = new Map<
     string,
-    { id: string; look: Appearance; hash: string; password: string | null }
+    {
+      id: string;
+      look: Appearance;
+      hash: string;
+      password: string | null;
+      verifier?: string | null;
+    }
   >();
   const find = (hash: string) =>
     Array.from(users.values()).find((user) => user.hash === hash);
@@ -53,9 +59,27 @@ export function previewAccounts(mode: "dev" | "test") {
             : undefined
         );
       },
-      rotate(id, hash) {
+      setRecovery(previous, expected, verifier) {
+        const user = find(previous);
+        if (!user || user.password !== expected) {
+          return Promise.resolve(false);
+        }
+        user.verifier = verifier;
+        return Promise.resolve(true);
+      },
+      recover(name, verifier, password) {
+        const user = users.get(name);
+        if (!user?.password || user.verifier !== verifier) {
+          return Promise.resolve(undefined);
+        }
+        user.password = password;
+        user.hash = "";
+        user.verifier = null;
+        return Promise.resolve(user.id);
+      },
+      rotate(id, hash, expected) {
         for (const user of users.values()) {
-          if (user.id === id) {
+          if (user.id === id && user.password === expected) {
             user.hash = hash;
             return Promise.resolve(true);
           }

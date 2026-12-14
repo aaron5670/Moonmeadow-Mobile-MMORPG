@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const HOME_ROOM = "homestead_v5";
+export const HOME_ROOM = "homestead_v9";
 export const HOME = "home";
 export const HOME_REPLY = "homeReply";
 export const TRANSFER = "transfer";
@@ -27,6 +27,7 @@ export const homeIntent = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("create"), visibility }),
   z.strictObject({ action: z.literal("enter") }),
   z.strictObject({ action: z.literal("return") }),
+  z.strictObject({ action: z.literal("hill") }),
   z.strictObject({ action: z.literal("visit"), id }),
   z.strictObject({ action: z.literal("favorite"), id, pin: z.boolean() }),
   z.strictObject({ action: z.literal("settings"), visibility, motif }),

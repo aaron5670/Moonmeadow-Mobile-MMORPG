@@ -321,7 +321,7 @@ test("two clients see only server-authoritative movement and departure", {
     results.every((message) => message === "Travel to your homestead first.")
   );
   for (const client of [first, second]) {
-    assert.equal(client.state.home, false);
+    assert.equal(client.state.area, "meadow");
     assert.equal(client.state.gardens.size, 0);
     assert.equal("plots" in client.state, false);
     client.send(ROUTE, "walk");

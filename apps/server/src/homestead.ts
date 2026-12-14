@@ -10,11 +10,13 @@ import {
   ATTACK,
   advance,
   animateMovement,
+  CHAT,
   DOOR,
   doorIntent,
   EVICTED,
   FARM,
   FARMED,
+  FRIENDS,
   farmIntent,
   followFox,
   foodSeconds,
@@ -30,6 +32,8 @@ import {
   JUMP,
   jump,
   MOVE,
+  PARTY,
+  PEOPLE,
   PET,
   Player,
   Plot,
@@ -38,6 +42,8 @@ import {
   ROOM_Y,
   roomAt,
   roomCenter,
+  SAFETY,
+  SIGNAL,
   STEP_MS,
   STREAM,
   standingTile,
@@ -54,7 +60,7 @@ import { contents, displayCottage } from "./cottage.ts";
 import type { GardenData } from "./farm.ts";
 import { cultivate, furnish } from "./farm.ts";
 import type { HomeRecord } from "./home-storage.ts";
-import type { Housing, Journey } from "./housing.ts";
+import type { Departure, Housing, Journey } from "./housing.ts";
 import { reject, reply, unavailable } from "./housing.ts";
 import { dayTick } from "./life.ts";
 import { acceptMove } from "./physics.ts";
@@ -121,11 +127,18 @@ function unpack(resident: Resident): Journey {
 export function homeRoom(housing: Housing) {
   return class Homestead extends Room<{ state: WorldState }> {
     override state = new World({
-      home: true,
+      area: "home",
       lights: 0,
       revision: 0,
       tick: dayTick(Date.now()),
       simulationMs: 0,
+      crossing: 0,
+      hillPhase: "quiet",
+      hillWave: "",
+      hillHp: 0,
+      hillMax: 0,
+      hillLit: false,
+      hillVictory: 0,
       epoch: Math.floor(Date.now() / 1000),
       skyline: clearingSky,
       stage: 0,
@@ -161,6 +174,48 @@ export function homeRoom(housing: Housing) {
         throw new ServerError(403, unavailable);
       }
       this.publish(this.record);
+      housing.evictions.set(this.roomId, (visitor) =>
+        this.evictVisitors(visitor)
+      );
+      this.onMessage(PARTY, (client, raw: unknown) =>
+        housing.parties.receive(housing.identity(client.sessionId), client, raw)
+      );
+      this.onMessage(FRIENDS, (client, raw: unknown) =>
+        housing.friends.receive(
+          this.state,
+          client,
+          this.residents.get(client.sessionId)?.trip.account,
+          raw
+        )
+      );
+      this.onMessage(PEOPLE, (client, raw: unknown) =>
+        housing.people.receive(
+          this.state,
+          client,
+          this.residents.get(client.sessionId)?.trip.account,
+          raw,
+          this.record
+        )
+      );
+      this.onMessage(CHAT, (client, raw: unknown) =>
+        housing.chat?.receive(client, raw)
+      );
+      this.onMessage(SAFETY, (client, raw: unknown) =>
+        housing.moderation?.receive(
+          housing.identity(client.sessionId),
+          client,
+          raw
+        )
+      );
+      this.onMessage(SIGNAL, (client, raw: unknown) =>
+        housing.signals.relay(
+          this.state,
+          this.residents,
+          client,
+          this.residents.get(client.sessionId)?.trip.account.id,
+          raw
+        )
+      );
       this.onMessage(READY, (client, raw: unknown) => {
         const resident = this.residents.get(client.sessionId);
         if (resident?.connected && !resident.ready && raw === true) {
@@ -270,6 +325,9 @@ export function homeRoom(housing: Housing) {
       }
     }
     private sync(actor: Resident) {
+      housing.chat?.enable(actor.client);
+      housing.parties.sync(actor.trip.account.id, actor.client);
+      housing.friends.bind(actor.trip.account.id, actor.client);
       actor.ready = true;
       housing.resume(actor.trip.account.id);
       this.info(actor);
@@ -288,8 +346,12 @@ export function homeRoom(housing: Housing) {
         if (!fresh || fresh.accessRevision !== home.accessRevision) {
           throw new ServerError(403, unavailable);
         }
-        await housing.accept(client, auth, this.roomId, home, (trip) =>
-          this.enter(client, home, trip)
+        await housing.accept(
+          client,
+          auth,
+          this.roomId,
+          home,
+          (trip) => () => this.enter(client, home, trip)
         );
       });
     }
@@ -303,7 +365,7 @@ export function homeRoom(housing: Housing) {
           : ([-32, 0, 32, 64, 96, -96, 128].find(
               (delta) => !taken.has(HOME_X + delta)
             ) ?? 0);
-      housing.bind(client, trip.account);
+
       const actor: Resident = {
         client,
         trip,
@@ -331,6 +393,7 @@ export function homeRoom(housing: Housing) {
           housing.remember(actor.trip.account);
         },
       };
+      this.bind(actor, home, client);
       this.residents.set(client.sessionId, actor);
       this.state.players.set(client.sessionId, actor.player);
       return actor.retire;
@@ -376,32 +439,51 @@ export function homeRoom(housing: Housing) {
         reject(client);
         return;
       }
-      actor.nextRoute = this.clock.elapsedTime + 350;
-      actor.trip.routeAt = Date.now() + 350;
       housing
-        .request(
-          {
-            account,
-            client,
-            retire: actor.retire,
-            ready: () =>
-              actor.connected &&
-              actor.client === client &&
-              !actor.task &&
-              actor.player.grounded,
-            prepare: () => Promise.resolve(unpack(actor)),
-            finish: () => {
-              this.remove(actor, home);
-              client.leave(TRAVELLED);
-            },
-          },
-          intent.data
-        )
+        .request(this.departure(actor, home, client), intent.data)
         .catch(() => reject(client));
     }
-    private evictVisitors(owner: Resident) {
+    private bind(actor: Resident, home: HomeRecord, client: Client) {
+      housing.bind(client, actor.trip.account, this.state, (destination) => {
+        if (
+          destination !== "walk" ||
+          actor.nextRoute > this.clock.elapsedTime
+        ) {
+          return;
+        }
+        return this.departure(actor, home, client);
+      });
+    }
+    private departure(
+      actor: Resident,
+      home: HomeRecord,
+      client: Client
+    ): Departure {
+      actor.nextRoute = this.clock.elapsedTime + 350;
+      actor.trip.routeAt = Date.now() + 350;
+      return {
+        account: actor.trip.account,
+        client,
+        retire: actor.retire,
+        ready: () =>
+          actor.connected &&
+          !actor.revoked &&
+          actor.client === client &&
+          !actor.task &&
+          actor.player.grounded,
+        prepare: () => Promise.resolve(() => unpack(actor)),
+        finish: () => {
+          this.remove(actor, home);
+          client.leave(TRAVELLED);
+        },
+      };
+    }
+    private evictVisitors(visitor?: string) {
       for (const actor of this.residents.values()) {
-        if (actor === owner) {
+        if (
+          actor.trip.account.id === this.record?.owner ||
+          (visitor && actor.trip.account.id !== visitor)
+        ) {
           continue;
         }
         actor.revoked = true;
@@ -436,7 +518,7 @@ export function homeRoom(housing: Housing) {
         home.accessRevision += 1;
         if (home.visibility === "private") {
           housing.hide(home.id);
-          this.evictVisitors(owner);
+          this.evictVisitors();
         }
         this.info(owner);
       });
@@ -561,6 +643,8 @@ export function homeRoom(housing: Housing) {
       if (!actor?.connected) {
         return;
       }
+      housing.parties.drop(client);
+      housing.friends.unbind(actor.trip.account.id, client);
       actor.connected = false;
       actor.axis = 0;
       this.state.players.delete(client.sessionId);
@@ -586,6 +670,7 @@ export function homeRoom(housing: Housing) {
           if (
             !current ||
             actor.revoked ||
+            housing.store.blocks.denied(current.owner, actor.trip.account.id) ||
             (current.owner !== actor.trip.account.id &&
               current.visibility !== "public")
           ) {
@@ -593,6 +678,7 @@ export function homeRoom(housing: Housing) {
             return;
           }
           actor.client = client;
+          this.bind(actor, home, client);
           actor.connected = true;
           actor.cancelHold = undefined;
           this.state.players.set(client.sessionId, actor.player);

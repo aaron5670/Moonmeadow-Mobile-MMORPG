@@ -13,6 +13,8 @@ import {
 } from "@rpg/protocol";
 import type { Sql, TransactionSql } from "postgres";
 import { z } from "zod";
+import { chronicleStore, initializeChronicle } from "./chronicle.ts";
+import { crossingStore, initializeCrossing } from "./crossing.ts";
 import { harvestStorage, initializeHarvest } from "./harvest-storage.ts";
 import { homeStorage } from "./home-storage.ts";
 import { generate, worldSeed } from "./terrain.ts";
@@ -63,7 +65,10 @@ export async function initialize(sql: TransactionSql, schema = "moonfall") {
  profile jsonb, journal jsonb, password_hash text,
  look jsonb not null, name_key text unique not null, x double precision, y double precision,
  updated_at timestamptz not null default now())`;
+  await sql`alter table ${guests} add column if not exists recovery_hash text`;
   await initializeHarvest(sql, schema);
+  await initializeCrossing(sql, schema);
+  await initializeChronicle(sql, schema);
   await sql`create table if not exists ${sql(`${schema}.rewards`)} (
     token uuid primary key, guest_id uuid not null references ${guests}(id), xp integer not null check(xp>0))`;
   await sql`create index if not exists rewards_guest on ${sql(`${schema}.rewards`)}(guest_id)`;
@@ -84,6 +89,14 @@ export async function initialize(sql: TransactionSql, schema = "moonfall") {
   await sql`create table if not exists ${sql(`${schema}.favorites`)}(
     guest_id uuid references ${guests}(id), home_id uuid references ${homes}(id), primary key(guest_id,home_id))`;
   await sql`create index if not exists favorites_home on ${sql(`${schema}.favorites`)}(home_id)`;
+  await sql`create table if not exists ${sql(`${schema}.blocks`)}(
+    actor uuid references ${guests}(id) on delete cascade, target uuid references ${guests}(id) on delete cascade,
+    primary key(actor,target), check(actor<>target))`;
+  await sql`create table if not exists ${sql(`${schema}.friends`)}(
+    a uuid references ${guests}(id) on delete cascade, b uuid references ${guests}(id) on delete cascade,
+    primary key(a,b), check(a<b))`;
+  await sql`create table if not exists ${sql(`${schema}.hidden_presence`)}(
+    id uuid primary key references ${guests}(id) on delete cascade)`;
   const existing = await sql`select 1 from ${worlds} where id='maanweide'`;
   if (existing.length) {
     return;
@@ -103,7 +116,9 @@ export async function storage(sql: Sql | TransactionSql, schema = "moonfall") {
   const gathering = harvestStorage(sql, schema);
   return {
     level,
-    homes: homeStorage(sql, schema),
+    crossing: await crossingStore(sql, schema),
+    chronicle: await chronicleStore(sql, schema),
+    homes: await homeStorage(sql, schema),
     workshop: await workshopStorage(sql, schema),
     gathering,
     activeHarvests: await gathering.activeHarvests(Date.now()),
@@ -178,9 +193,24 @@ export async function storage(sql: Sql | TransactionSql, schema = "moonfall") {
             .parse(row)
         : undefined;
     },
-    async rotate(id: string, hash: string) {
+    async setRecovery(
+      previous: string,
+      expected: string,
+      verifier: string | null
+    ) {
+      const rows = await sql`update ${guests} set recovery_hash=${verifier}
+ where session_hash=${previous} and password_hash=${expected} and expires_at>clock_timestamp()`;
+      return rows.count === 1;
+    },
+    async recover(name: string, verifier: string, password: string) {
+      const [row] =
+        await sql`update ${guests} set recovery_hash=null,password_hash=${password},writer=null,expires_at=clock_timestamp(),session_hash=${randomUUID()}
+ where name_key=${name} and recovery_hash=${verifier} and password_hash is not null returning id`;
+      return row ? z.object({ id: z.uuid() }).parse(row).id : undefined;
+    },
+    async rotate(id: string, hash: string, expected: string) {
       const rows =
-        await sql`update ${guests} set session_hash=${hash},expires_at=now()+interval '90 days',writer=null where id=${id} and password_hash is not null returning id`;
+        await sql`update ${guests} set session_hash=${hash},expires_at=now()+interval '90 days',writer=null where id=${id} and password_hash=${expected} returning id`;
       return rows.length === 1;
     },
     async upgrade(previous: string, hash: string, password: string) {

@@ -4,6 +4,7 @@ import type {
   JournalUpdate,
   Player,
   QuestIntent,
+  SealBook,
   Villager,
 } from "@rpg/protocol";
 import {
@@ -100,7 +101,12 @@ function resident(scene: Phaser.Scene, id: Villager, talk: () => void) {
     .zone(x, y - 32, 54, 68)
     .setDepth(2.8)
     .setInteractive({ useHandCursor: true })
-    .on("pointerup", talk);
+    .on("pointerup", (pointer: Phaser.Input.Pointer) => {
+      // Phaser can also report releases over HTML controls, including Signals.
+      if (pointer.upElement === scene.game.canvas) {
+        talk();
+      }
+    });
   return {
     update(book: Journal, bag: Inventory) {
       const status = book[id];
@@ -156,10 +162,49 @@ function stones(scene: Phaser.Scene) {
   });
 }
 
+function chronicle(
+  won: number,
+  book: SealBook | undefined,
+  request: (event: string) => void
+) {
+  const card = textNode("section", "");
+  card.className = "trail-notes";
+  const date = (at: number) => new Date(at * 1000).toISOString().slice(0, 10);
+  card.append(
+    textNode("h2", "Willowbrook Chronicle"),
+    textNode("small", `Latest victory · ${date(won)}`),
+    textNode("p", "The Starwarden fell. A star now shines above Lantern Walk.")
+  );
+  if (book?.seals) {
+    const icon = document.createElement("img");
+    icon.src = "/assets/skyshard.png";
+    icon.alt = "";
+    card.append(
+      icon,
+      textNode("strong", `Moonstone seals · ${book.seals}`),
+      textNode("small", `Latest seal · ${date(book.last)}`)
+    );
+  }
+  const id = book?.pending;
+  if (id) {
+    const claim = button("Claim journal seal", () => request(id));
+    claim.className = "primary";
+    card.append(claim);
+  } else if (book && !book.seals) {
+    card.append(
+      textNode(
+        "small",
+        "Light the beacon or strike the guardian to earn a seal."
+      )
+    );
+  }
+  return card;
+}
 export function questHud(
   scene: Phaser.Scene,
   market: { busy: () => boolean; enter: (id: Villager) => void },
   send: (intent: QuestIntent) => void,
+  request: (event: string) => void,
   signal: AbortSignal
 ) {
   const dialog = document.querySelector<HTMLDialogElement>("#quests");
@@ -170,10 +215,13 @@ export function questHud(
   }
   let hero: Hero | undefined;
   let book = blankJournal();
+  let won = 0;
+  let seals: SealBook | undefined;
   let bag: Inventory = {};
   let selected: Villager | undefined;
   let visit: HTMLButtonElement | undefined;
   let showTrail = false;
+  let showChronicle = false;
   let hint = false;
   let available = false;
   let range = "";
@@ -273,14 +321,29 @@ export function questHud(
       : `Quest journal · ${count}/3`;
     bar.append(textNode("h1", title));
     if (!selected) {
-      bar.append(
-        button(showTrail ? "Quests" : "Moonfall", () => {
-          showTrail = !showTrail;
-          render();
-          dialog.scrollTo(0, 0);
-          dialog.querySelector("button")?.focus();
-        })
-      );
+      if (won && !showTrail) {
+        bar.append(
+          button(showChronicle ? "Quests" : "Chronicle", () => {
+            showChronicle = !showChronicle;
+            if (showChronicle) {
+              request("read");
+            }
+            render();
+            dialog.scrollTo(0, 0);
+            dialog.querySelector("button")?.focus();
+          })
+        );
+      }
+      if (!showChronicle) {
+        bar.append(
+          button(showTrail ? "Quests" : "Moonfall", () => {
+            showTrail = !showTrail;
+            render();
+            dialog.scrollTo(0, 0);
+            dialog.querySelector("button")?.focus();
+          })
+        );
+      }
     }
     bar.append(button("Close", close));
     return bar;
@@ -294,7 +357,9 @@ export function questHud(
     if (error) {
       dialog.append(textNode("p", error));
     }
-    if (showTrail) {
+    if (showChronicle) {
+      dialog.append(chronicle(won, seals, request));
+    } else if (showTrail) {
       dialog.append(trailNotes(bag));
     } else if (selected) {
       const id = selected;
@@ -336,6 +401,7 @@ export function questHud(
     selected = id && canTalk(id) ? id : undefined;
     showTrail = !selected && inForest(hero);
     hint = false;
+    showChronicle = false;
     render();
     if (!dialog?.open) {
       dialog?.showModal();
@@ -358,6 +424,8 @@ export function questHud(
     hero = undefined;
     bag = {};
     book = blankJournal();
+    won = 0;
+    seals = undefined;
   };
   signal.addEventListener("abort", reset, { once: true });
   toggle.addEventListener("click", () => open(), { signal });
@@ -395,6 +463,25 @@ export function questHud(
   );
   return {
     reset,
+    victory(at: number) {
+      if (at === won) {
+        return;
+      }
+      won = at;
+      seals = undefined;
+      if (dialog.open) {
+        if (won && showChronicle) {
+          request("read");
+        }
+        render();
+      }
+    },
+    seals(value: SealBook) {
+      seals = value;
+      if (dialog.open && showChronicle) {
+        render();
+      }
+    },
     items(items: Inventory) {
       bag = items;
       refresh();

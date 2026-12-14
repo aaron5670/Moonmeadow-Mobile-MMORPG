@@ -1,4 +1,4 @@
-import { COLUMNS, FLOOR, ROWS, TILE } from "@rpg/protocol";
+import { COLUMNS, FLOOR, hill, ROWS, TILE } from "@rpg/protocol";
 
 const { WORLD_SEED = "maanweide-1" } = process.env;
 export const worldSeed = WORLD_SEED;
@@ -129,6 +129,17 @@ function flora(x: number, random: () => number) {
   return random() < 0.45 ? "B" : "F";
 }
 
+// This isolated plateau uses the existing chunk and movement contract.
+export function hillTerrain() {
+  const tiles = Array.from({ length: ROWS * COLUMNS }, (_, i) => {
+    const x = (i % COLUMNS) * TILE;
+    const floor =
+      Math.abs(x - hill.center) > 16 * TILE ? hill.ground - 96 : hill.ground;
+    const depth = Math.floor(i / COLUMNS) - floor / TILE;
+    return rock(depth, () => (i % 3 ? 0 : 1));
+  }).join("");
+  return { tiles, props: ".".repeat(tiles.length) };
+}
 export function generate(seed: string) {
   const random = generator(seed);
   const heights = elevations(random);

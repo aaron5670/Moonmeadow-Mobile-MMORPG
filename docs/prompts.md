@@ -1,5 +1,7 @@
 # Working with agents
 
+For the proposed MMO sequence, start with the [roadmap](mmo-roadmap.md), choose [one build card](mmo-steps.md) and use the [handoff prompt and log](mmo-handoff.md).
+
 Open the whole repository and start Codex or Hermes at the project root. Cursor also reads the persistent rule in `.cursor/rules/mobile-rpg.mdc`. Use the starter prompt if an agent misses the project instructions.
 
 Run `pnpm install --frozen-lockfile` and `pnpm skills:setup` to make 40 skills available locally. The repository includes three project skills. The other 37 come from pinned versions of Phaser, PXL, PixelFX, Pixelcore and Ultracite. Agents can open each `SKILL.md` directly without global installs or MCP keys.

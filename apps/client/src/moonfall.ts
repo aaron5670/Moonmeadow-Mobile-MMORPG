@@ -1,17 +1,33 @@
-import type { Inventory, MoonIntent, MoonState, Player } from "@rpg/protocol";
+import type {
+  Inventory,
+  MoonIntent,
+  MoonState,
+  Player,
+  WorldState,
+} from "@rpg/protocol";
 import {
+  atHillBell,
+  atWorksite,
   beside,
+  byBeacon,
+  byHillGate,
+  crossing,
   DEPTH,
   echoText,
   forest,
+  inCrossing,
   inForest,
   keeperHp,
   quietMoon,
   spans,
+  surfaceY,
+  WALK_X,
 } from "@rpg/protocol";
 import type Phaser from "phaser";
 import { flash } from "./combat";
+import { crossingGuide, crossingView } from "./crossing";
 import { woodland } from "./forest";
+import { hillGuide, hillView } from "./hill";
 import type { Motion } from "./motion";
 import { part } from "./panel-elements";
 
@@ -207,7 +223,11 @@ function announce(state: MoonState, hero: Hero, bag: Inventory) {
 }
 export function moonfallView(
   scene: Phaser.Scene,
+  ring: () => void,
+  light: () => void,
   send: (action: MoonIntent) => void,
+  build: (revision: number) => void,
+  travel: (action: "hill" | "return") => void,
   chime: () => void,
   signal: AbortSignal
 ) {
@@ -221,6 +241,14 @@ export function moonfallView(
     .setDepth(0.56)
     .setVisible(false);
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let publicSite: ReturnType<typeof crossingView> | undefined;
+  let plateau: ReturnType<typeof hillView> | undefined;
+  let bell = false;
+  let beacon = false;
+  let credit = false;
+  let marker: Phaser.GameObjects.Layer | undefined;
+  let gate: "hill" | "return" | undefined;
+  let revision: number | undefined;
   let woods: ReturnType<typeof woodland> | undefined;
   let bag: Inventory = {};
   let state = quietMoon;
@@ -234,12 +262,22 @@ export function moonfallView(
   let shower: Phaser.GameObjects.Sprite | undefined;
   const use = () => {
     if (
-      current &&
+      (beacon || bell || gate || current || revision !== undefined) &&
       !button.disabled &&
       !document.querySelector("dialog[open]")
     ) {
       ready = scene.time.now + 335;
-      send(current);
+      if (beacon) {
+        light();
+      } else if (bell) {
+        ring();
+      } else if (gate) {
+        travel(gate);
+      } else if (revision !== undefined) {
+        build(revision);
+      } else if (current) {
+        send(current);
+      }
     }
   };
   button.addEventListener("click", use, { signal });
@@ -253,6 +291,17 @@ export function moonfallView(
     { signal }
   );
   const reset = () => {
+    plateau?.destroy();
+    plateau = undefined;
+    bell = false;
+    beacon = false;
+    credit = false;
+    marker?.destroy();
+    marker = undefined;
+    gate = undefined;
+    publicSite?.destroy();
+    publicSite = undefined;
+    revision = undefined;
     woods?.destroy();
     woods = undefined;
     shower?.destroy();
@@ -269,7 +318,9 @@ export function moonfallView(
   };
   signal.addEventListener("abort", reset, { once: true });
   const updateButton = (time: number, hero: Hero) => {
-    const label = actionLabel(current, bag);
+    const action = bell ? "Ring hill bell" : localLabel(current, bag, revision);
+    const local = beacon ? "Light beacon" : action;
+    const label = gate ? gateLabel(gate) : local;
     if (button.textContent !== label || button.hidden === Boolean(label)) {
       button.textContent = label;
       button.hidden = !label;
@@ -277,6 +328,94 @@ export function moonfallView(
     const disabled = Boolean(hero.swing) || time < ready;
     if (button.disabled !== disabled) {
       button.disabled = disabled;
+    }
+  };
+  function drawGate(hero: Hero, world: WorldState) {
+    const onHill = world.area === "hill";
+    if (onHill && !plateau) {
+      // Travel carries the source route cooldown through admission.
+      ready = scene.time.now + 350;
+      plateau = hillView(scene, chime);
+    }
+    plateau?.update(world);
+    if (world.area === "meadow" && world.hillVictory && !marker) {
+      const x = WALK_X + 39;
+      const y = surfaceY(world.skyline, WALK_X) - 49;
+      marker = scene.add.layer().setDepth(1.3);
+      marker.add([
+        scene.add.image(x, y, "mint").setBlendMode("ADD").setAlpha(0.55),
+        scene.add.image(x, y, "skyshard").setScale(1.25),
+      ]);
+    }
+    beacon =
+      onHill &&
+      world.hillPhase === "battle" &&
+      !world.hillLit &&
+      Boolean(hero.hp) &&
+      byBeacon(hero);
+    bell =
+      onHill &&
+      world.hillPhase === "quiet" &&
+      Boolean(hero.hp) &&
+      atHillBell(hero);
+    gate =
+      hero.hp && byHillGate(hero, onHill, world.crossing)
+        ? gateAction(onHill)
+        : undefined;
+  }
+  function drawSite(hero: Hero, world: WorldState) {
+    drawGate(hero, world);
+    revision = undefined;
+    const here = inCrossing(hero);
+    if (here) {
+      publicSite ??= crossingView(scene);
+      publicSite.update(world, Boolean(bag.wood));
+      if (world.crossing < crossing.sections && atWorksite(hero) && bag.wood) {
+        revision = world.crossing;
+      }
+    } else if (publicSite) {
+      publicSite.destroy();
+      publicSite = undefined;
+      until = 0;
+    }
+    return here;
+  }
+  function drawWoods(active: boolean, time: number, view: Motion) {
+    if (active) {
+      woods ??= woodland(scene);
+      woods.update(state, bag, time, !reduced.matches, view);
+    } else if (woods) {
+      woods.destroy();
+      woods = undefined;
+      until = 0;
+    }
+  }
+  const drawHint = (
+    here: boolean,
+    active: boolean,
+    world: WorldState,
+    hero: Hero,
+    time: number
+  ) => {
+    const building = here || (active && (bag.built ?? 0) < spans);
+    if (building && Math.abs(playerX - noticeX) > 34) {
+      until = 0;
+    }
+    const notice =
+      time < until &&
+      (gate || !state.keeper) &&
+      !(here && world.crossing === crossing.sections && !gate);
+    const guide = here
+      ? crossingGuide(hero.x, world.crossing, bag.wood ?? 0)
+      : announce(state, hero, bag);
+    const guidance = plateau ? hillGuide(world, hero.x, credit) : guide;
+    const text = notice ? withNotice(guide, message, building) : guidance;
+    if (hint.classList.contains("building") !== building) {
+      hint.classList.toggle("building", building);
+    }
+
+    if (hint.textContent !== text) {
+      hint.textContent = text;
     }
   };
   function sky(hero: Hero) {
@@ -293,8 +432,20 @@ export function moonfallView(
   }
   return {
     reset,
+    credited(value: boolean) {
+      credit = value;
+    },
     items(items: Inventory) {
       bag = items;
+    },
+    travelError(text: string) {
+      if (!gate) {
+        return false;
+      }
+      message = text;
+      noticeX = playerX;
+      until = scene.time.now + 2450;
+      return true;
     },
     notice(text: string) {
       message = text;
@@ -312,34 +463,31 @@ export function moonfallView(
     encounter(next: MoonState) {
       state = next;
     },
-    draw(hero: Hero, time: number, view: Motion) {
+    draw(hero: Hero, time: number, view: Motion, world: WorldState) {
       playerX = hero.x;
       const active = inForest(hero);
-      if (active) {
-        woods ??= woodland(scene);
-        woods.update(state, bag, time, !reduced.matches, view);
-      } else if (woods) {
-        woods.destroy();
-        woods = undefined;
-        until = 0;
+      drawWoods(active, time, view);
+      const here = drawSite(hero, world);
+      if (!plateau) {
+        sky(hero);
       }
-      sky(hero);
       current = active ? interaction(hero, state, bag) : undefined;
       updateButton(time, hero);
-      const building = active && (bag.built ?? 0) < spans;
-      if (building && Math.abs(playerX - noticeX) > 34) {
-        until = 0;
-      }
-      const notice = time < until && !state.keeper;
-      const guide = announce(state, hero, bag);
-      const text = notice ? withNotice(guide, message, building) : guide;
-      if (hint.classList.contains("building") !== building) {
-        hint.classList.toggle("building", building);
-      }
-
-      if (hint.textContent !== text) {
-        hint.textContent = text;
-      }
+      drawHint(here, active, world, hero, time);
     },
   };
+}
+
+function localLabel(
+  current: MoonIntent | undefined,
+  bag: Inventory,
+  revision: number | undefined
+) {
+  return revision === undefined ? actionLabel(current, bag) : "Fit 1 wood";
+}
+function gateAction(onHill: boolean) {
+  return onHill ? "return" : "hill";
+}
+function gateLabel(action: "hill" | "return") {
+  return action === "hill" ? "Moonstone Hill" : "Return to Willowbrook";
 }

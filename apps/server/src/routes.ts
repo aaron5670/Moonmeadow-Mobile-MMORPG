@@ -2,6 +2,7 @@ import {
   COLUMNS,
   DEPTH,
   destination,
+  inCrossing,
   inForest,
   ROWS,
   routeIntent,
@@ -33,14 +34,18 @@ export function ride(
   if (
     !(route.success && hero.grounded && hero.hp) ||
     hero.swing ||
-    (!inForest(hero) && (hero.y !== surfaceY(heights, hero.x) || hero.y > 480))
+    (!(inForest(hero) || inCrossing(hero)) &&
+      (hero.y !== surfaceY(heights, hero.x) || hero.y > 480))
   ) {
     return "Stand on the surface to travel.";
   }
   if (route.data === "moonstone" && !shortcut) {
     return "Discover the waterfall Echo first.";
   }
-  const trail = route.data === "forest" || route.data === "moonstone";
+  const trail =
+    route.data === "crossing" ||
+    route.data === "forest" ||
+    route.data === "moonstone";
   hero.x = destination(route.data);
   hero.y = trail ? DEPTH : surfaceY(heights, hero.x);
   // Face the shopkeeper so the fox arrives behind the player, clear of the door.

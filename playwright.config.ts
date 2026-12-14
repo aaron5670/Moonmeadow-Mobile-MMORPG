@@ -16,6 +16,8 @@ export default defineConfig({
       command: "node apps/server/dist/main.js",
       env: {
         MOONFALL_TEST_MODE: "memory",
+        MOONFALL_MODERATION: "synthetic",
+        MOONFALL_CHAT: "synthetic",
         NODE_ENV: "test",
         WORLD_SEED: "maanweide-1",
         PORT: "2579",

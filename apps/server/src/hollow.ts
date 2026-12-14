@@ -2,6 +2,7 @@ import type { Player, WorldState } from "@rpg/protocol";
 import {
   atGate,
   COLUMNS,
+  crossing,
   DEPTH,
   ENTRY,
   FLOOR,
@@ -21,6 +22,10 @@ type Hero = InstanceType<typeof Player>;
 // The deepest generated tunnel stops at row 118. Leave row 119 intact.
 export function carve(level: { tiles: string; props: string }) {
   const tiles = level.tiles.split("");
+  const props = level.props.split("");
+  for (const x of crossing.trees) {
+    props[(DEPTH / TILE) * COLUMNS + Math.floor(x / TILE)] = "T";
+  }
   for (let row = 120; row < DEPTH / TILE; row += 1) {
     tiles.fill(
       "c",
@@ -31,6 +36,11 @@ export function carve(level: { tiles: string; props: string }) {
       const shelf = row * COLUMNS + forest.ledge / TILE;
       tiles.fill("9", shelf - 2, shelf + 2);
     }
+    tiles.fill(
+      "c",
+      row * COLUMNS + crossing.start / TILE,
+      row * COLUMNS + crossing.end / TILE
+    );
     const start = row * COLUMNS + 240;
     tiles.fill("c", start, start + 32);
     for (const shop of Object.values(shops)) {
@@ -38,7 +48,7 @@ export function carve(level: { tiles: string; props: string }) {
       tiles.fill("c", center - 5, center + 5);
     }
   }
-  return { ...level, tiles: tiles.join("") };
+  return { ...level, tiles: tiles.join(""), props: props.join("") };
 }
 
 export function travel(body: Body) {

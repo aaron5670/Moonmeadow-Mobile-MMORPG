@@ -5,7 +5,14 @@ import type { Store } from "./storage.ts";
 
 type Directory = Pick<
   Store,
-  "issue" | "session" | "credentials" | "upgrade" | "rotate" | "logout"
+  | "issue"
+  | "session"
+  | "credentials"
+  | "upgrade"
+  | "rotate"
+  | "logout"
+  | "setRecovery"
+  | "recover"
 >;
 const safe = /^[A-Za-z0-9_-]{43}$/u;
 const local = /^http:\/\/(?:localhost|127\.0\.0\.1):5173$/u;
@@ -28,7 +35,11 @@ async function encode(password: string) {
   const salt = randomBytes(16).toString("hex");
   return `${salt}:${(await derive(password, salt)).toString("hex")}`;
 }
-function reply(status: number, body: Identity | null = null, cookie?: string) {
+function reply(
+  status: number,
+  body: Identity | { code: string } | null = null,
+  cookie?: string
+) {
   const headers = new Headers({ "Cache-Control": "no-store" });
   if (cookie) {
     headers.set("Set-Cookie", cookie);
@@ -86,9 +97,73 @@ export function guests(
     }
     return reply(200, { name, registered: true }, cookie(value));
   }
+  let retire: ((id: string) => Promise<void>) | undefined;
+
+  async function verify(name: string, password: string) {
+    const account = await store.credentials(name.toLowerCase());
+    const [salt, expected] = account?.password.split(":") ?? [];
+    const attempt = await derive(
+      password,
+      salt ?? randomBytes(16).toString("hex")
+    );
+    return account &&
+      expected &&
+      timingSafeEqual(attempt, Buffer.from(expected, "hex"))
+      ? account
+      : undefined;
+  }
+
+  async function changeCode(
+    previous: string | undefined,
+    existing: Awaited<ReturnType<Directory["session"]>>,
+    input: Extract<Access, { action: "issueCode" | "revokeCode" }>
+  ) {
+    if (!(previous && existing?.registered)) {
+      return reply(401);
+    }
+    const account = await verify(existing.look.name, input.password);
+    if (!account || account.id !== existing.id) {
+      return reply(401);
+    }
+    const code =
+      input.action === "issueCode"
+        ? Array.from({ length: 4 }, () => randomBytes(4).toString("hex"))
+            .join("-")
+            .toUpperCase()
+        : undefined;
+    if (
+      !(await store.setRecovery(
+        previous,
+        account.password,
+        code ? digest(code) : null
+      ))
+    ) {
+      return reply(401);
+    }
+    return reply(200, code ? { code } : null);
+  }
+
+  async function recover(input: Extract<Access, { action: "recover" }>) {
+    const id = await store.recover(
+      input.name.toLowerCase(),
+      digest(input.code),
+      await encode(input.password)
+    );
+    if (!id) {
+      return reply(401);
+    }
+    await retire?.(id);
+    return reply(200);
+  }
   async function handle(headers: Headers, input: Access) {
+    if (input.action === "recover") {
+      return recover(input);
+    }
     const previous = token(headers);
     const existing = previous ? await store.session(previous) : undefined;
+    if (input.action === "issueCode" || input.action === "revokeCode") {
+      return changeCode(previous, existing, input);
+    }
     if (input.action === "session") {
       return sessionReply(existing);
     }
@@ -99,6 +174,16 @@ export function guests(
       await store.logout(previous);
       return reply(200, null, cookie(""));
     }
+    return open(input, existing, previous);
+  }
+  function open(
+    input: Extract<
+      Access,
+      { action: "upgrade" | "login" | "register" | "guest" }
+    >,
+    existing: Awaited<ReturnType<Directory["session"]>>,
+    previous: string | undefined
+  ) {
     const value = randomBytes(32).toString("base64url");
     const hash = digest(value);
     if (input.action === "upgrade") {
@@ -118,19 +203,9 @@ export function guests(
     hash: string
   ) {
     if (input.action === "login") {
-      const account = await store.credentials(input.name.toLowerCase());
-      const [salt, expected] = account?.password.split(":") ?? [];
-      const attempt = await derive(
-        input.password,
-        salt ?? randomBytes(16).toString("hex")
-      );
+      const account = await verify(input.name, input.password);
       if (
-        !(
-          account &&
-          expected &&
-          timingSafeEqual(attempt, Buffer.from(expected, "hex")) &&
-          (await store.rotate(account.id, hash))
-        )
+        !(account && (await store.rotate(account.id, hash, account.password)))
       ) {
         return reply(401);
       }
@@ -164,8 +239,8 @@ export function guests(
     if (budget <= 0 || pending >= 3) {
       return false;
     }
-    if (input.action === "login") {
-      const name = input.name.toLowerCase();
+    if (input.action === "login" || input.action === "recover") {
+      const name = `${input.action}:${input.name.toLowerCase()}`;
       const count = attempts.get(name) ?? 0;
       if (count >= 8) {
         return false;
@@ -179,6 +254,9 @@ export function guests(
   return {
     trusted,
     current,
+    onRecovery(handler: (id: string) => Promise<void>) {
+      retire = handler;
+    },
     async authenticate(headers: Headers) {
       return (await current(headers))?.id;
     },

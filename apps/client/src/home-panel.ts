@@ -7,7 +7,15 @@ import type {
   Visibility,
   WorldState,
 } from "@rpg/protocol";
-import { guides, motifs, season, shops, spans, villagers } from "@rpg/protocol";
+import {
+  crossing,
+  guides,
+  motifs,
+  season,
+  shops,
+  spans,
+  villagers,
+} from "@rpg/protocol";
 import { action, display, part, picture } from "./panel-elements";
 
 function routeRow(
@@ -65,10 +73,10 @@ export function mapView(
   const farms = part("section", "");
   const town = part("section", "");
   const weather = season(state.epoch);
-  farms.append(part("h2", forest ? "Forest paths" : "Homesteads"));
+  farms.append(part("h2", forest ? "Return path" : "Homesteads"));
   if (forest) {
     farms.append(
-      routeRow("sprout", "Return to Moonmeadow", "Leave the forest", () =>
+      routeRow("sprout", "Return to Moonmeadow", "Back to the trail sign", () =>
         go("meadow")
       )
     );
@@ -121,6 +129,16 @@ export function mapView(
       )
     );
   }
+  town.append(
+    routeRow(
+      "bridge-post",
+      "Willowbrook crossing",
+      state.crossing === crossing.sections
+        ? `Open · Star lookout · Moonstone Hill · ${state.hillPhase}`
+        : `Shared ${state.crossing}/3 · Gather 1 wood at the crossing`,
+      () => go("crossing")
+    )
+  );
   const expedition = part("section", "");
   expedition.className = "expedition";
   const hint =

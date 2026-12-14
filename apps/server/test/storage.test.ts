@@ -71,6 +71,16 @@ test("isolated PostgreSQL guest, stale writer protection and world recovery", {
       );
       const first = await store.claim(id);
 
+      const victory = randomUUID();
+      await store.chronicle.finish(victory, [id, id], 100);
+      assert.equal(
+        await store.chronicle.claim(
+          { ...first, writer: randomUUID() },
+          victory
+        ),
+        false
+      );
+      await store.chronicle.claim(first, victory);
       assert.deepEqual(first.look, look);
       assert.ok(await store.checkpoint(id, first.writer, { x: 4104, y: 384 }));
       assert.ok(await store.switchLamp(id, first.writer, 1, 0));
@@ -89,6 +99,27 @@ test("isolated PostgreSQL guest, stale writer protection and world recovery", {
       assert.equal(reopened.level.lights, 2);
       assert.equal(reopened.level.revision, 1);
       const next = await reopened.claim(id);
+      await reopened.chronicle.finish(victory, [randomUUID()], 101);
+      assert.equal(reopened.chronicle.latest, 100);
+      assert.equal(await reopened.chronicle.claim(next, victory), false);
+      assert.deepEqual(await reopened.chronicle.book(id), {
+        pending: null,
+        seals: 1,
+        last: 100,
+      });
+      const repeat = randomUUID();
+      await reopened.chronicle.finish(repeat, [id], 102);
+      assert.deepEqual(await reopened.chronicle.book(id), {
+        pending: repeat,
+        seals: 1,
+        last: 100,
+      });
+      assert.equal(await reopened.chronicle.claim(next, repeat), true);
+      assert.deepEqual(await reopened.chronicle.book(id), {
+        pending: null,
+        seals: 2,
+        last: 102,
+      });
       assert.equal(reopened.activeHarvests[0]?.drop, drop);
       assert.equal(
         await reopened.gathering.collect(first, node, drop, now, "fiber"),
@@ -440,6 +471,41 @@ test("isolated PostgreSQL guest, stale writer protection and world recovery", {
       assert.deepEqual(
         await persisted.gathering.inventory(id),
         contribution.bag
+      );
+      const supplies = { built: 1, wood: 2 };
+      const remaining = { built: 1, wood: 1 };
+      assert.ok(
+        await persisted.workshop.save(visitor, { built: 1 }, { bag: supplies })
+      );
+      const request = { revision: 0, requestId: randomUUID() };
+      const site = persisted.crossing;
+      assert.equal(
+        await site.fit(
+          { ...visitor, writer: randomUUID() },
+          supplies,
+          remaining,
+          request
+        ),
+        false
+      );
+      assert.equal(await site.read(), 0);
+      assert.ok(await site.fit(visitor, supplies, remaining, request));
+      // A retry after losing the response cannot reuse the same UUID at the next revision.
+      const reopenedSite = (await storage(tx, schema)).crossing;
+      assert.equal(reopenedSite.initial, 1);
+      assert.equal(
+        await reopenedSite.fit(
+          visitor,
+          remaining,
+          { built: 1 },
+          { ...request, revision: 1 }
+        ),
+        false
+      );
+      assert.equal(await reopenedSite.read(), 1);
+      assert.deepEqual(
+        await persisted.gathering.inventory(visitorId),
+        remaining
       );
       assert.equal((await homes.own(id))?.id, home.id);
       const other = await homes.create(visitor, visitor.look.name, "public");

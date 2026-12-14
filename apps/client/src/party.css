@@ -1,0 +1,95 @@
+#friends p {
+  margin: 0 0 6px;
+}
+#friends .topline {
+  margin-top: 6px;
+}
+#friends span {
+  flex: 1 0 100%;
+  color: #c3ffea;
+}
+#friends button,
+#people-list button {
+  min-height: 44px;
+}
+#people-open[data-requests]::after {
+  color: #ffda8b;
+  content: " · " attr(data-requests) " new";
+}
+
+#party-invite {
+  align-self: center;
+  min-height: 44px;
+  color: #c3ffea;
+  pointer-events: auto;
+  background: #153a40;
+  border-color: #81d8bb;
+}
+#party-message {
+  color: #c3ffea;
+}
+#party ol {
+  padding: 6px 10px;
+  margin: 0 0 6px;
+  background: #302b50;
+  border-radius: 8px;
+}
+#party li,
+#party > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: space-between;
+}
+#party li span {
+  color: #a0f4ca;
+}
+#party button {
+  flex: 1 0 auto;
+  width: auto;
+  min-height: 44px;
+  padding-inline: 8px;
+}
+
+#safety summary {
+  min-height: 20px;
+  padding: 12px 0;
+  color: #ffda8b;
+  cursor: pointer;
+}
+#safety-message {
+  color: #a0f4ca;
+}
+#safety-body > div {
+  padding: 8px;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+  background: #302b50;
+  border-radius: 8px;
+}
+#safety-body > div > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 6px;
+}
+#safety-body button,
+#safety-body select {
+  width: auto;
+  min-height: 44px;
+  padding-inline: 10px;
+}
+#safety-body select {
+  font: inherit;
+  color: inherit;
+  background: #201c3b;
+  border: 1px solid #9687bc;
+  border-radius: 8px;
+}
+#safety-body > div > button {
+  margin: 4px;
+}
+#people-list button:first-of-type {
+  margin-left: auto;
+}
