@@ -281,3 +281,117 @@ icon("warden", [
   "....nbbbbbbbn.....nbbbbbbbn....",
   "....nnnnnnnnn.....nnnnnnnnn....",
 ]);
+
+// Amber heartwood, teal lashings. Each board occupies eight world pixels.
+sprite(
+  "bridge-beam",
+  {},
+  `
+.kkkkkkkkkkkkkkkkkkkkkkkkk.
+koggggoggggjaggggggggogggok
+krooooorooojmooorroroogwggk
+ksrrrrrrrrrvmrrrrrrrrggoogk
+ksrsssrrsssvjssrrsssrogogok
+kssssssssssvtssssssssroook.
+.kkkkkkkkkkkkkkkkkkkkkkkk..
+`
+);
+sprite(
+  "bridge-board",
+  {},
+  `
+gggggggo
+oooooork
+roorrork
+rurssurs
+ssssssss
+urrrrrru
+uussssuu
+`
+);
+sprite(
+  "bridge-post",
+  {},
+  `
+...kkk...
+..kggok..
+.kogggok.
+ksssssssk
+.kogggok.
+.kgwwwgk.
+.kogwgok.
+ksssssssk
+.kkrrskk.
+..kosuk..
+..krsuk..
+..krsuk..
+.kmaamjk.
+.kjjjjvk.
+..kosuk..
+..krsuk..
+..krsuk..
+..krsuk..
+..kosuk..
+..krsuk..
+..krsuk..
+.kmaamjk.
+.kjjjjvk.
+..krruk..
+..krsuk..
+..kssuk..
+..kssuk..
+..kssuk..
+..kuukk..
+..kkkkk..
+`
+);
+sprite(
+  "bridge-marker",
+  {},
+  `
+kkkk.....kkkk
+kgggkk.kkgggk
+.kowwgkgwwok.
+..kowwwwwok..
+...kogggok...
+....koook....
+.....krk.....
+......k......
+`
+);
+
+function creekBank(c, side) {
+  for (let i = 0; i < 14; i += 1) {
+    const size = 4 + Math.floor((i * i) / 5) + ((i * 7 + side * 2) % 6);
+    const x = side ? 96 - size : 0;
+    const y = i * 5;
+    c.rect(x, y, size, 6, "k");
+    c.rect(x, y, size, 1, i < 6 ? "t" : "d");
+    if (i < 6) {
+      c.rect(side ? x : x + size - 2, y, 2, 4, "d");
+    }
+  }
+  for (let i = 0; i < 6; i += 1) {
+    const w = 2 + ((i * 3) % 7);
+    c.rect(side ? 79 - i * 2 : 10 + i * 2, 31 + i * 2, w, 1, i % 2 ? "m" : "a");
+  }
+}
+// A narrow run of water below the deck, cut into the same dark rock as the path.
+sprite("bridge-creek", { w: 96, h: 82 }, (c) => {
+  c.rect(0, 0, 96, 82, "k");
+  c.rect(0, 30, 96, 29, "d");
+  c.rect(0, 30, 96, 18, "t");
+  c.rect(0, 30, 96, 9, "v");
+  c.rect(0, 30, 96, 1, "m");
+  for (let i = 0; i < 60; i += 1) {
+    const x = (i * 41) % 88;
+    const y = 31 + ((17 * i) % 24);
+    c.rect(x, y, 2 + (i % 7), 1, y > 44 ? "d" : "j");
+  }
+  creekBank(c, 0);
+  creekBank(c, 1);
+  for (let i = 0; i < 6; i += 1) {
+    const x = i * 15 + 4;
+    c.rect(x, 54 + ((i * 3) % 8), 11, 6, "k");
+  }
+});

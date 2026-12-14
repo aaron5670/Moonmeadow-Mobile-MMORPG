@@ -26,12 +26,35 @@ async function go(page: Page, name: string) {
   await page.locator("#atlas .route").filter({ hasText: name }).tap();
   await expect(page.locator("#atlas")).toBeHidden();
 }
-async function beam(page: Page) {
+async function beam(
+  page: Page,
+  count: number,
+  snapshot: (name: string) => string
+) {
   await walk(page, 1176);
-  await page.getByRole("button", { name: "Salvage beam" }).tap();
+  const hint = page.locator("#moonfall");
+  const action = page.locator("#trail");
+  await expect(action).toHaveAccessibleName("Pick up beam");
+  await expect(hint).toContainText("Pick up a beam");
+  if (count === 1) {
+    await page.screenshot({ path: snapshot("pickup.png") });
+    await page.keyboard.press("r");
+  } else {
+    await action.tap();
+  }
+  await expect(hint).toContainText("Carrying a beam");
+  await expect(action).toBeHidden();
   await walk(page, 1256);
-  await page.getByRole("button", { name: "Build bridge" }).tap();
-  await expect(page.locator("#trail")).toBeEnabled();
+  await expect(action).toHaveAccessibleName("Place beam");
+  await expect(hint).toContainText("Place your beam");
+  await expect(hint).not.toContainText("Beam picked up!");
+  await page.screenshot({ path: snapshot(`carry-${count}.png`) });
+  await action.tap();
+  await expect(action).toBeHidden();
+  if (count < 3) {
+    await expect(hint).toContainText(`Bridge ${count}/3`);
+    await expect(hint).toContainText("← Back to the logs");
+  }
 }
 async function fight(page: Page) {
   for (let count = 0; count < 11; count += 1) {
@@ -52,6 +75,8 @@ test("a falling star, a shared bridge and a journey home", async ({
     hasTouch: true,
     viewport: { width: 390, height: 844 },
   });
+  other.on("pageerror", (error) => errors.push(error.message));
+  await other.emulateMedia({ reducedMotion: "reduce" });
   try {
     await enter(page);
     await enter(other);
@@ -61,12 +86,18 @@ test("a falling star, a shared bridge and a journey home", async ({
     await expect(hint).toContainText("Bridge 0/3");
     await page.keyboard.press("r");
     await expect(hint).toContainText("Lumi trusts you");
-    await beam(page);
+    const snapshot = (name: string) => info.outputPath(name);
+    await beam(page, 1, snapshot);
     await expect(other.locator("#moonfall")).toContainText("Bridge 1/3");
-    await beam(other);
+    await beam(other, 2, snapshot);
+    await expect(hint).toContainText("Bridge 2/3");
+    await expect(page.locator("#trail")).toBeHidden();
     await page.screenshot({ path: info.outputPath("bridge.png") });
-    await beam(page);
+    await beam(page, 3, snapshot);
     await expect(hint).toContainText("Bridge complete");
+    await expect(other.locator("#moonfall")).toContainText("Cross");
+    await walk(page, 1312);
+    await page.screenshot({ path: snapshot("crossing.png") });
     await walk(page, 1472);
     await page.getByRole("button", { name: "Play with Lumi" }).tap();
     await walk(page, 1584);

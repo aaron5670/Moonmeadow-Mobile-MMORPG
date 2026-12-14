@@ -332,3 +332,40 @@
 .trail-notes p {
   margin: 8px 0;
 }
+
+#moonfall.building {
+  box-sizing: border-box;
+  width: 100%;
+  line-height: 1.4;
+  white-space: pre-line;
+  background: #17152ef2;
+  border: 1px solid #6c6596;
+}
+#moonfall.building::first-line {
+  color: #ffda84;
+}
+#nearby #trail {
+  font-size: 15px;
+  color: #241a32;
+  background: #ffda84;
+  border: 2px solid #fff3c9;
+  box-shadow:
+    inset 0 -3px #ec984f,
+    0 3px #120f29;
+}
+#nearby:has(#trail:not([hidden])) {
+  justify-content: center;
+}
+#nearby:has(#trail:not([hidden])) > div:last-child {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  #trail::before {
+    padding: 2px 6px;
+    margin-right: 9px;
+    color: #fff0bc;
+    content: "R" / "";
+    background: #322645;
+    border-radius: 4px;
+  }
+}

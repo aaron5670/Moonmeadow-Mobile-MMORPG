@@ -46,6 +46,11 @@ for (const name of [
   "starlight",
   "warden",
   "belfry",
+  "bridge-board",
+  "bridge-creek",
+  "bridge-beam",
+  "bridge-marker",
+  "bridge-post",
   "lagoon",
   "mulberry",
   "planks",
@@ -120,6 +125,18 @@ for (const name of [
 execFileSync(process.execPath, ["art/moonstep.mjs"], { stdio: "inherit" });
 const fx = ".tools/pixelfx";
 for (const [id, palette] of /** @type {const} */ ([
+  [
+    "impacts/blunt-hit",
+    [
+      "#22162b",
+      "#633347",
+      "#a14a36",
+      "#e89551",
+      "#ffcb6b",
+      "#ffe4a3",
+      "#fffbe2",
+    ],
+  ],
   [
     "arcane/star-fall",
     [

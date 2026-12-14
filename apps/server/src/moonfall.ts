@@ -26,7 +26,7 @@ function salvage(bag: Inventory, bridge: number) {
     return "Carry the beam to the bridge.";
   }
   bag.timber = 1;
-  return "Cedar beam recovered. Carry it east.";
+  return "Beam picked up!";
 }
 function spend(
   bag: Inventory,
@@ -54,7 +54,7 @@ function build(bag: Inventory, bridge: number) {
   bag.built = (bag.built ?? 0) + 1;
   return bridge + 1 === spans
     ? "Bridge complete! Cross to the falls."
-    : "Span secured. The fallen cedar has more beams.";
+    : "Section built!";
 }
 function investigate(bag: Inventory) {
   if (bag.bond !== 2 || bag.echo) {

@@ -12,19 +12,29 @@ import {
 import type Phaser from "phaser";
 import { flash } from "./combat";
 import { woodland } from "./forest";
+import type { Motion } from "./motion";
 import { part } from "./panel-elements";
 
 type Hero = InstanceType<typeof Player>;
 const labels = {
   feed: "Share berries",
-  salvage: "Salvage beam",
-  build: "Build bridge",
+  salvage: "Pick up beam",
+  build: "Place beam",
   play: "Play with Lumi",
   echo: "Listen to Echo",
   ring: "Ring star bell",
   claim: "Collect fragment",
   craft: "Craft Starlight",
 };
+function actionLabel(action: MoonIntent | undefined, bag: Inventory) {
+  if (action === "build" && !bag.timber) {
+    return "Use 1 wood";
+  }
+  return action ? labels[action] : "";
+}
+function withNotice(guide: string, message: string, building: boolean) {
+  return building ? `${guide}\n${message}` : message;
+}
 function interaction(
   hero: Hero,
   state: WorldState,
@@ -40,7 +50,7 @@ function interaction(
     if (beside(hero, forest.logs) && !bag.timber) {
       return "salvage";
     }
-    if (beside(hero, forest.bridge)) {
+    if (beside(hero, forest.bridge) && (bag.timber || bag.wood)) {
       return "build";
     }
   }
@@ -74,13 +84,29 @@ function ruinsAction(
   }
   return undefined;
 }
-function directions(x: number, state: WorldState, bag: Inventory) {
+function bridgeHint(hero: Hero, bag: Inventory) {
+  if (beside(hero, forest.bridge) && (bag.timber || bag.wood)) {
+    return bag.timber ? "Place your beam here" : "Build with 1 wood";
+  }
+  if (bag.timber) {
+    return "Carrying a beam · Go to the lantern →";
+  }
+  if (beside(hero, forest.logs)) {
+    return "Pick up a beam here";
+  }
+  if (bag.wood) {
+    return "Wood ready · Go to the lantern →";
+  }
+  return hero.x > forest.logs ? "← Back to the logs" : "Walk to the logs →";
+}
+
+function directions(hero: Hero, state: WorldState, bag: Inventory) {
+  const { x } = hero;
   if (state.bridge < spans) {
-    const need = bag.timber || bag.wood;
-    const search =
-      x > forest.logs + 30 ? "← Salvage a beam" : "Find the fallen cedar →";
-    const hint = need ? "Build to the east →" : search;
-    return `Bridge ${state.bridge}/${spans} · ${hint}`;
+    return `Bridge ${state.bridge}/${spans}\n${bridgeHint(hero, bag)}`;
+  }
+  if (x <= forest.bridge + 32) {
+    return "Bridge complete! Cross to the falls →";
   }
   if (x < forest.bell - 30) {
     if (!bag.bond) {
@@ -159,7 +185,7 @@ function announce(state: WorldState, hero: Hero, bag: Inventory) {
     return "★ Moonfall! A star falls in Whispering Forest.";
   }
   if (inForest(hero)) {
-    return directions(hero.x, state, bag);
+    return directions(hero, state, bag);
   }
   if (
     state.home &&
@@ -200,6 +226,8 @@ export function moonfallView(
   let bag: Inventory = {};
   let current: MoonIntent | undefined;
   let until = 0;
+  let noticeX = 0;
+  let playerX = 0;
   let ready = 0;
   let message = "";
   let phase = "";
@@ -239,6 +267,17 @@ export function moonfallView(
     phase = "";
   };
   signal.addEventListener("abort", reset, { once: true });
+  const updateButton = (time: number, hero: Hero) => {
+    const label = actionLabel(current, bag);
+    if (button.textContent !== label || button.hidden === Boolean(label)) {
+      button.textContent = label;
+      button.hidden = !label;
+    }
+    const disabled = Boolean(hero.swing) || time < ready;
+    if (button.disabled !== disabled) {
+      button.disabled = disabled;
+    }
+  };
   function sky(state: WorldState, hero: Hero) {
     const outdoors =
       (hero.y <= 480 && !(state.home && roomAt(hero))) || inForest(hero);
@@ -259,13 +298,15 @@ export function moonfallView(
     },
     notice(text: string) {
       message = text;
+      noticeX = playerX;
       until = scene.time.now + 2450;
     },
-    draw(state: WorldState, hero: Hero, time: number) {
+    draw(state: WorldState, hero: Hero, time: number, view: Motion) {
+      playerX = hero.x;
       const active = inForest(hero);
       if (active) {
         woods ??= woodland(scene);
-        woods.update(state, bag, time, !reduced.matches);
+        woods.update(state, bag, time, !reduced.matches, view);
       } else if (woods) {
         woods.destroy();
         woods = undefined;
@@ -273,17 +314,18 @@ export function moonfallView(
       }
       sky(state, hero);
       current = active ? interaction(hero, state, bag) : undefined;
-      const label = current ? labels[current] : "";
-      if (button.textContent !== label || button.hidden === Boolean(label)) {
-        button.textContent = label;
-        button.hidden = !label;
+      updateButton(time, hero);
+      const building = active && state.bridge < spans;
+      if (building && Math.abs(playerX - noticeX) > 34) {
+        until = 0;
       }
-      const disabled = Boolean(hero.swing) || time < ready;
-      if (button.disabled !== disabled) {
-        button.disabled = disabled;
+      const notice = time < until && !state.keeper;
+      const guide = announce(state, hero, bag);
+      const text = notice ? withNotice(guide, message, building) : guide;
+      if (hint.classList.contains("building") !== building) {
+        hint.classList.toggle("building", building);
       }
-      const text =
-        time < until && !state.keeper ? message : announce(state, hero, bag);
+
       if (hint.textContent !== text) {
         hint.textContent = text;
       }

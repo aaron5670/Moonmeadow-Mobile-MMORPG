@@ -109,3 +109,28 @@ test("the broken bridge blocks jumps, Lumi finds a single Echo and quiet returns
     "Defeat the Starwarden first."
   );
 });
+
+test("each section uses a carried beam first and otherwise costs one wood", async () => {
+  const event = new Moonfall();
+  const player = new Player();
+  Object.assign(player, { hp: 100, grounded: true, x: forest.logs, y: DEPTH });
+  const actor = { player, inventory: { wood: 1 }, account: undefined };
+  assert.equal(await event.act(actor, "salvage", 10), "Beam picked up!");
+  assert.equal(
+    await event.act(actor, "salvage", 11),
+    "Carry the beam to the bridge."
+  );
+  assert.deepEqual(actor.inventory, { wood: 1, timber: 1 });
+  player.x = forest.bridge;
+  assert.equal(await event.act(actor, "build", 12), "Section built!");
+  assert.deepEqual(actor.inventory, { wood: 1, built: 1 });
+  assert.equal(await event.act(actor, "build", 13), "Section built!");
+  assert.deepEqual(actor.inventory, { built: 2 });
+  assert.equal(
+    await event.act(actor, "build", 14),
+    "Bring wood or salvage a beam to the west."
+  );
+  const observer = new World();
+  event.sync(observer, 15);
+  assert.equal(observer.bridge, 2);
+});

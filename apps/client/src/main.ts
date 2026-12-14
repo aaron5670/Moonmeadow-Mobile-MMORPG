@@ -690,7 +690,7 @@ class MeadowScene extends Phaser.Scene {
         room.state.home
       );
       this.atlas?.draw(room.state, self, time);
-      this.eventView?.draw(room.state, self, time);
+      this.eventView?.draw(room.state, self, time, view);
 
       if (players.size !== this.online) {
         this.online = players.size;
