@@ -9,6 +9,32 @@ function required<T extends HTMLElement>(id: string) {
 export function displayOptions(signal: AbortSignal) {
   const options = { signal };
   const dialog = required<HTMLDialogElement>("#options");
+  const guide = required<HTMLDialogElement>("#controls");
+  const play = required("#play");
+  const showGuide = () => {
+    guide.showModal();
+    guide.scrollTop = 0;
+  };
+  required("#show-controls").addEventListener("click", showGuide, options);
+  required("#menu-controls").addEventListener("click", showGuide, options);
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (
+        event.key === "?" &&
+        !event.repeat &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !play.hidden &&
+        !document.querySelector("dialog[open]")
+      ) {
+        event.preventDefault();
+        showGuide();
+      }
+    },
+    options
+  );
   const fullscreen = required<HTMLButtonElement>("#fullscreen");
   const message = required("#display-message");
   const install = required<HTMLButtonElement>("#install");
@@ -51,6 +77,7 @@ export function displayOptions(signal: AbortSignal) {
             navigationUI: "hide",
           });
         }
+        guide.close();
         dialog.close();
       } catch {
         message.textContent = "Fullscreen is unavailable in this browser.";
@@ -102,6 +129,7 @@ export function displayOptions(signal: AbortSignal) {
   signal.addEventListener(
     "abort",
     () => {
+      guide.close();
       dialog.close();
       promptInstall = undefined;
     },

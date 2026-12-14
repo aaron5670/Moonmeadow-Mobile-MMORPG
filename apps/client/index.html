@@ -101,6 +101,15 @@
         ></button>
       </div>
       <div id="tools">
+        <button
+          aria-haspopup="dialog"
+          aria-label="Controls"
+          id="show-controls"
+          title="Keyboard controls (?)"
+          type="button"
+        >
+          Controls <kbd>?</kbd>
+        </button>
         <button hidden id="travel" title="Travel map (M)" type="button">
           Travel map
         </button>
@@ -182,6 +191,9 @@
       <div class="topline">
         <output id="status">Connecting…</output><span id="position"></span>
       </div>
+      <button aria-haspopup="dialog" id="menu-controls" type="button">
+        Keyboard controls
+      </button>
       <button id="account-action" type="button">Add password</button>
       <p id="account-message" role="status"></p>
       <section aria-labelledby="audio-title" id="audio">
@@ -221,6 +233,113 @@
         </p>
       </details>
       <div id="display-message" role="status"></div>
+    </dialog>
+    <dialog aria-labelledby="controls-title" id="controls">
+      <form class="topline" method="dialog">
+        <h1 id="controls-title">Keyboard controls</h1>
+        <button type="submit">Close</button>
+      </form>
+      <div class="key-groups">
+        <section>
+          <h2>Movement &amp; combat</h2>
+          <dl>
+            <div>
+              <dt>Move left</dt>
+              <dd><kbd>A</kbd> or <kbd>←</kbd></dd>
+            </div>
+            <div>
+              <dt>Move right</dt>
+              <dd><kbd>D</kbd> or <kbd>→</kbd></dd>
+            </div>
+            <div>
+              <dt>Jump</dt>
+              <dd><kbd>W</kbd> or <kbd>↑</kbd> or <kbd>Space</kbd></dd>
+            </div>
+            <div>
+              <dt>Attack</dt>
+              <dd><kbd>J</kbd></dd>
+            </div>
+            <div>
+              <dt>Heal</dt>
+              <dd><kbd>H</kbd></dd>
+            </div>
+            <div>
+              <dt>Drink potion</dt>
+              <dd><kbd>P</kbd></dd>
+            </div>
+          </dl>
+        </section>
+        <section>
+          <h2>Nearby actions</h2>
+          <dl>
+            <div>
+              <dt>Gather or pick up</dt>
+              <dd><kbd>E</kbd></dd>
+            </div>
+            <div>
+              <dt>Talk</dt>
+              <dd><kbd>T</kbd></dd>
+            </div>
+            <div>
+              <dt>Homestead</dt>
+              <dd><kbd>G</kbd></dd>
+            </div>
+            <div>
+              <dt>Forest or dungeon action</dt>
+              <dd><kbd>R</kbd></dd>
+            </div>
+            <div>
+              <dt>Pet your resting fox</dt>
+              <dd><kbd>F</kbd></dd>
+            </div>
+            <div>
+              <dt>Open shop</dt>
+              <dd><kbd>B</kbd></dd>
+            </div>
+            <div>
+              <dt>Leave shop</dt>
+              <dd><kbd>X</kbd></dd>
+            </div>
+          </dl>
+        </section>
+        <section>
+          <h2>Menus &amp; items</h2>
+          <dl>
+            <div>
+              <dt>Travel map</dt>
+              <dd><kbd>M</kbd></dd>
+            </div>
+            <div>
+              <dt>Quest journal</dt>
+              <dd><kbd>Q</kbd></dd>
+            </div>
+            <div>
+              <dt>Backpack</dt>
+              <dd><kbd>I</kbd></dd>
+            </div>
+            <div>
+              <dt>Material slots</dt>
+              <dd><kbd>1</kbd> – <kbd>4</kbd></dd>
+            </div>
+            <div>
+              <dt>Show controls</dt>
+              <dd><kbd>?</kbd></dd>
+            </div>
+            <div>
+              <dt>Close panel</dt>
+              <dd><kbd>Esc</kbd></dd>
+            </div>
+          </dl>
+          <p>
+            Slots 1–4 open wood, plant fiber, stone and crystal in your
+            backpack.
+          </p>
+        </section>
+      </div>
+      <p>
+        Move closer until an action appears. The world stays live while you
+        read.
+      </p>
     </dialog>
     <dialog aria-label="Travel and farming" id="atlas">
       <div id="atlas-page"></div>

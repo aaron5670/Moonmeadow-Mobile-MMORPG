@@ -253,6 +253,67 @@ nav.pad {
   gap: 5px;
   transform: translateX(-50%);
 }
+#controls {
+  width: min(920px, 96vw);
+  padding: 0 16px 14px;
+  font-size: 14px;
+}
+#controls .topline {
+  position: sticky;
+  top: 0;
+  padding: 10px 0;
+  background: #201c3b;
+}
+.key-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 252px), 1fr));
+  gap: 12px;
+}
+.key-groups section {
+  padding: 12px;
+  background: #302b50;
+  border-radius: 8px;
+}
+.key-groups h2 {
+  margin: 0 0 6px;
+  font-size: 15px;
+  color: #ffda8b;
+}
+.key-groups dl {
+  margin: 0;
+}
+#controls dl div {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 38px;
+  border-top: 1px solid #494263;
+}
+.key-groups dd {
+  margin: 0;
+  font-size: 11px;
+  color: #cec6e7;
+  white-space: nowrap;
+}
+kbd {
+  box-sizing: border-box;
+  display: inline-block;
+  min-width: 26px;
+  padding: 3px 6px;
+  font: bold 14px monospace;
+  color: #adffe1;
+  text-align: center;
+  background: #17172f;
+  border: 1px solid #837ba9;
+  border-bottom-width: 3px;
+  border-radius: 5px;
+}
+#controls p {
+  margin: 12px 0 0;
+  font: 13px / 1.5 monospace;
+  color: #d7ceec;
+}
 #options {
   width: min(350px, 94vw);
   padding: 14px 18px;
@@ -409,5 +470,21 @@ nav.pad {
   #nearby button {
     padding: 0 6px;
     font-size: 12px;
+  }
+}
+
+#tools #show-controls {
+  display: none;
+  width: auto;
+  padding: 0 10px;
+  font: bold 14px monospace;
+  cursor: pointer;
+}
+@media (min-width: 980px) {
+  #tools #show-controls {
+    display: block;
+  }
+  #messages {
+    width: min(320px, calc(100% - 2 * max(var(--left), var(--right)) - 650px));
   }
 }

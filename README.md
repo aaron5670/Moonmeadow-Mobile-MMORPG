@@ -38,6 +38,8 @@ Leave the terminal running. Turbo starts the shared protocol watcher, Colyseus s
 
 Open [localhost:5173](http://localhost:5173), choose **Play as guest**, enter a unique name, pick your look and press **Start**. Move with **A/D** or the touch arrows, jump with **Space** or **▲** and stand still to pet Lumi with **F** or a tap.
 
+Press **?** while playing or choose **Game menu → Keyboard controls** to see every shortcut. Wide screens also have a **Controls** button next to the map. Press **Esc** to close the guide. The multiplayer world keeps running while you read.
+
 **Try multiplayer.** Open the same URL in a second browser profile or private window. Choose a different guest name. With just the two of you, the game menu should show **2 online**. Move one character and watch from the other window.
 
 ![Two players and their moon foxes beside the trail sign, with the mobile controls visible.](docs/images/multiplayer.png)
