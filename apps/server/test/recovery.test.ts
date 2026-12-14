@@ -252,7 +252,19 @@ test("PostgreSQL reset races the old writer, stale login and a second use on sep
       )
     );
     assert.ok(await store.homes.blocks.change(account, blocked, true));
-    const journal = { ...account.journal, elara: "active" as const };
+    assert.ok(account.journal.chapter);
+    const journal = {
+      ...account.journal,
+      elara: "active" as const,
+      west: true,
+      east: true,
+      mira: "done" as const,
+      chapter: {
+        ...account.journal.chapter,
+        lumi: "wait" as const,
+        landmark: "tower" as const,
+      },
+    };
     assert.ok(
       await store.saveJournal(id, account.writer, account.journal, journal, 0)
     );

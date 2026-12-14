@@ -6,7 +6,7 @@ import { Plot } from "./farm.ts";
 import type { RELICS } from "./hollow.ts";
 import type { extras } from "./market.ts";
 import type { discoveries } from "./moonfall.ts";
-import { COLUMNS, ROWS, TILE, WORLD_WIDTH } from "./movement.ts";
+import { COLUMNS, FLOOR, ROWS, TILE, WORLD_WIDTH } from "./movement.ts";
 import type { INGREDIENTS } from "./progression.ts";
 import { GEAR, trainIntent } from "./progression.ts";
 
@@ -25,7 +25,6 @@ export * from "./progression.ts";
 export * from "./quests.ts";
 export const ROOM = "meadow_v26";
 
-export const FLOOR = 24 * TILE;
 export const DAY_MS = 40 * 60 * 1000;
 export const ATTACK = "attack";
 export const MELEE_REACH = TILE * 2;

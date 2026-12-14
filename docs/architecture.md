@@ -136,6 +136,44 @@ The client draws three villagers at fixed protocol positions. The server accepts
 
 The journal lives in `guests.journal` (JSONB). A null value starts an empty journal. One SQL statement checks the writer, validity and previous contents, replaces the journal and adds one XP reward on turn-in. The server publishes the change after confirmation and waits for pending saves on departure.
 
+### The Falling Star
+
+A new PostgreSQL or preview character starts with a [version 1 chapter](../packages/protocol/src/quests.ts) in the private journal. A null journal still reads as the original empty book. Old books with no chapter parse unchanged, so their first opt-in compares exactly the previous JSON. No existing row is rewritten at startup. The preview remembers checkpoints only until server shutdown.
+
+The meadow accepts strict `quest` intents with `id: "origin"` and one action, sharing the 200 ms quest throttle and single pending write. **Start** adds the chapter to an older save. **Skip** pauses it at the current step. **Resume** clears the pause. A real grounded jump via either movement input advances the active jump step only at the pond (X 4136 ± 40, Y 384). **Inspect** requires a living, grounded player there after the jump. **Replay** returns a completed opening to the jump step. Rejections and failed writes retain the last committed book. Retry a failed jump after two seconds. There is no XP, pickup, companion or forest state change. Travel and friends remain available throughout.
+
+Only the actor gets the chapter and [PixelFX cues](../apps/client/src/origin.ts), with still artwork under reduced motion. Other players see normal movement. No synchronized schema changes. Update the server first. Older clients can still play their three quests and can reload for the opening. To roll back, hide the controls, stop issuing new chapters and disable origin actions and jump hooks. Keep the optional chapter reader and preserve the field when saving another quest. A pre-chapter server cannot read an extended strict journal.
+
+### Lumi at the pond
+
+The private chapter accepts an optional `lumi` value. The meadow handles a strict `quest` with `id: "lumi"` and action `food`, `wait` or `reflection` under the same 200 ms gate and journal writer as the opening. A living, grounded actor at the pond can choose once, independently of opening progress. An old book without a chapter gains a paused jump step. Replays preserve the choice. A failed write leaves the choice open and triggers no reaction.
+
+The committed choice goes only to the owner's journal. The existing public fox displays the same 1.8 second heart for all three choices. The owner sees silver prints, a figure and a personal greeting. The fox, inventory, Echo, forest bond, shards and XP have no new durable state. The room schema is unchanged. For rollback disable the Lumi action and controls and retain the optional field in the chapter reader. Older clients can reload for the controls.
+
+### Mira’s reflection
+
+After the original survey reward, the private [map comparison](../apps/client/src/reflection.ts) shows a reflection at the east stone. Lumi’s arrow, the static silhouettes and an optional PixelFX halo are local hints. They cannot change progress. A strict `quest` with `id: "reflection"` and action `pine`, `tower` or `arch` uses the 200 ms quest gate and one pending journal save. The meadow checks Mira’s completed quest and the living actor’s grounded position at X 4168 ± 22, Y 384 when the answer arrives.
+
+A wrong answer returns a private hint. A correct answer stores `chapter.landmark: "tower"` once with zero XP. No write on approach, failed guesses, replay or opening the journal. Failed writes leave the clue open. Old completed surveys remain eligible and gain a paused chapter on their first successful answer if needed. Other clues and opening checkpoints survive. No shared schema change. Upgrade the server first and reload older clients for the map. To revert, disable the action and map while keeping the optional journal field readable.
+
+### Bram’s bell
+
+[Bram’s three notes](../apps/client/src/bell.ts) remain local until the third press. No timer. Closing the page or reconnecting drops unfinished input. The strict `quest` payload with `id: "bell"` and a three-element `notes` tuple goes through the 200 ms quest gate and one pending writer. The server requires a living grounded actor by Bram, his original quest completed, a Gloom shell in inventory (equipped counts) and the correct order. A mistake or failed save permits a full retry. Only a successful first answer writes `chapter.bell: true`, preserving all other clues, shell, equipment and XP.
+
+The private journal carries the result. A successful commit also sends a one-shot `bell-reply` with only `true` to connected players in the same room within 160 horizontal pixels of Bram and Y ≤ 480. Clients group overlapping reactions for two seconds. The chime uses the existing mixer and the static caption works with motion reduced or audio muted. No replicated fields, public identity or replay on join. Update the server first. Older clients can reload for the bell. For rollback disable the controls and action but keep the optional reader for saved clues.
+
+### Elara’s compass
+
+The meadow checks a strict `quest` with `id: "sprout"` and action `examine`, `garden` or `window`. The 200 ms quest throttle, pending save guard and previous-journal comparison apply. Examination requires a living grounded actor at X 4288 ± 32 on the Hollow floor after stage 3 begins. The alternative is the surface gate with the actor’s own Bloomthorn. Silver pollen there is a permanent environmental clue, even in a fresh room. The non-consumable relic proves a past chest claim. It never advances the chapter on its own.
+
+An examination writes `chapter.sprout: "carried"`. Planting requires that marker, Elara’s completed quest and normal talk range. The committed choice replaces it with `"garden"` or `"window"`. Only the owner sees the plant bend west. No XP, gear changes, home plots, seasonal harvests or synchronized fields. Upgrade the server first and reload the client for the controls. To revert, disable the sprout action and controls and retain the optional field in the chapter reader.
+
+### The lost shore
+
+A strict `quest` with `id: "shore"` and `action: "combine"` uses the 200 ms quest throttle and the existing single journal writer. A living actor must be grounded at the Willowbrook worksite (X 3128 ± 30 on the crossing floor). The private chapter must contain the tower, the bell reply and a planted compass. A carried sprout does not qualify. There is no dependency on the opening, Lumi, forest bridge, Echo or a completed public project.
+
+The server snapshots the public hill victory marker when accepting the intent. A lit Lantern Walk gives `chapter.shore: "aftermath"`, otherwise the player investigates silver sand and records `"traces"`. Only a successful save reveals the answer, destination and new villager dialogue. A later public victory never overwrites the personal account. No XP, seal, inventory, synchronized schema or chronicle change. Deploy the optional chapter reader on the server first and reload clients. For rollback disable the controls and action and retain the optional field in the reader.
+
 ## Travel and farming
 
 The server sends 512 heights for Moonmeadow’s skyline. The `route` message selects a fixed destination, including Lantern Walk at X 3432, the signpost at X 4104 and Crystal Hollow at X 4376. The server determines position and footing. Travel requires a living, grounded player outside shops and the dungeon, with no attack or inventory action in progress. Travel has a 350 ms cooldown.
@@ -252,7 +290,7 @@ The hill uses meadow movement with an isolated plateau, no slime habitats, no me
 
 ## The First Moonfall
 
-The room versions are `meadow_v26`, `homestead_v9` and `moonstone_hill_v3`. Update server and client together. In the map copy, the server clears columns 64–127 on rows 120–125 for Whispering Forest, with a platform on row 124. Players travel via the map and keep the last checkpoint outside the forest. Walking to the personal bell requires the player’s own completed bridge. Echo is required only for the shortcut.
+The room versions are `meadow_v26`, `homestead_v9` and `moonstone_hill_v3`. Update server and client together. In the map copy, the server clears columns 64–127 on rows 120–125 for Whispering Forest, with a platform on row 124. Players travel via the map and keep the last checkpoint outside the forest. Once players build their own three bridge sections, they can walk to the bell at X 1736 and ring it without an Echo. The **Bell Moonstone** map shortcut checks both the completed personal bridge and the waterfall Echo on the server. The Willowbrook crossing and its investigation grant neither.
 
 Players in the same room see each other and their companions. Each character builds all three bridge sections individually. Private inventory tracks installed sections in `built` and the carried beam in `timber`. The server uses this state for collisions, actions and access to the bell. The map and bridge use the same `inventory` message. Existing accounts keep their own completed sections and rewards. The legacy `worlds.bridge` column remains untouched and unused.
 

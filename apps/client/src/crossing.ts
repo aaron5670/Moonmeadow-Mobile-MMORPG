@@ -34,6 +34,31 @@ function landscape(scene: Phaser.Scene, layer: Phaser.GameObjects.Layer) {
     skirt.fillStyle(0x16_2f_46).fillRect(i * 7, 5 + ((n * 11) % 10), 6, 12);
     skirt.fillStyle(0x2d_68_6f).fillRect(i * 7, 2, 2, 2 + (n % 6));
   }
+  // Silver grains in the bank echo the outline on Mira’s map.
+  skirt.fillStyle(0xc5_f4_ff);
+  for (const [x, y] of [
+    [-34, 7],
+    [-28, 4],
+    [-24, 6],
+    [-22, 12],
+    [-18, 8],
+    [-15, 5],
+    [-13, 7],
+    [-11, 9],
+    [-15, 10],
+    [-15, 13],
+    [-15, 16],
+    [-9, 10],
+    [-9, 13],
+    [-9, 16],
+    [-7, 9],
+    [-9, 7],
+    [-11, 5],
+    [-4, 6],
+    [-2, 12],
+  ] as const) {
+    skirt.fillRect(x, y, 2, 1);
+  }
   layer.add(scene.add.image(start, DEPTH - 10, "bridge-creek").setOrigin(0));
   const trees = crossing.trees.map((x) => ({
     key: String((DEPTH / TILE) * COLUMNS + Math.floor(x / TILE)),

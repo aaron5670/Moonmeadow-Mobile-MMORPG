@@ -8,24 +8,37 @@ import type {
   Villager,
 } from "@rpg/protocol";
 import {
+  atPond,
+  atReflection,
+  atWorksite,
   blankJournal,
+  crossing,
+  DEPTH,
   FLOOR,
   fulfilled,
   guides,
+  hasThreeClues,
   inForest,
   landmarks,
   nearby,
   shops,
+  sproutSite,
   surfaceY,
   villagers,
 } from "@rpg/protocol";
 import type Phaser from "phaser";
 import type { Nameplate } from "./avatar";
+import { bellPage, forgeBell } from "./bell";
 import { flash } from "./combat";
 import { fitSign } from "./fields";
 import { facade } from "./interiors";
 import { trailNotes } from "./moonfall";
+import { fallingStar, memories } from "./origin";
+import { mapComparison, reflection } from "./reflection";
+import { reactions, shorePage } from "./shore";
+import { compass, sproutPage } from "./sprout";
 
+type Clue = "lumi" | "map" | "bell" | "sprout" | "shore";
 type Hero = InstanceType<typeof Player>;
 const tales = {
   mira: {
@@ -154,7 +167,9 @@ function stones(scene: Phaser.Scene) {
       .setDepth(1.3);
     return (book: Journal, time: number) => {
       const active = book.mira === "active";
-      rock.setVisible(active);
+      const comparing =
+        side === "east" && book.mira === "done" && !book.chapter?.landmark;
+      rock.setVisible(active || comparing);
       beacon
         .setVisible(active && !book[side])
         .setY(FLOOR - 20 + Math.round(2 * Math.sin(time / 240)));
@@ -205,6 +220,7 @@ export function questHud(
   market: { busy: () => boolean; enter: (id: Villager) => void },
   send: (intent: QuestIntent) => void,
   request: (event: string) => void,
+  play: (pitch: number) => void,
   signal: AbortSignal
 ) {
   const dialog = document.querySelector<HTMLDialogElement>("#quests");
@@ -221,11 +237,17 @@ export function questHud(
   let selected: Villager | undefined;
   let visit: HTMLButtonElement | undefined;
   let showTrail = false;
+  let clue: Clue | undefined;
+  const bell = forgeBell(scene, play);
+  const plant = compass(scene);
+  let stage = 0;
   let showChronicle = false;
   let hint = false;
   let available = false;
   let range = "";
+  const origin = fallingStar(scene, send, signal);
   const markers = stones(scene);
+  const point = reflection(scene);
   const npcs = villagers.map((id) =>
     resident(scene, id, () => {
       if (!dialog?.open) {
@@ -238,7 +260,7 @@ export function questHud(
   function dialogue(id: Villager, ready: boolean) {
     const story = tales[id];
     if (book[id] === "done") {
-      return story.thanks;
+      return book.chapter?.shore ? reactions[id] : story.thanks;
     }
     if (ready) {
       return story.ready;
@@ -279,6 +301,33 @@ export function questHud(
       cardNode.append(action);
     }
   }
+  const clueButton = (label: string, page: Clue) =>
+    button(label, () => {
+      clue = page;
+      selected = undefined;
+      render();
+      dialog.scrollTo(0, 0);
+      dialog.querySelector<HTMLButtonElement>("section button")?.focus();
+    });
+  const investigation = (node: HTMLElement, id: Villager) => {
+    if (id === "mira") {
+      node.append(
+        clueButton(book.chapter?.landmark ? "Map clue" : "Mira’s map", "map")
+      );
+    } else if (id === "bram") {
+      node.append(
+        clueButton(book.chapter?.bell ? "Bell clue" : "Bram’s bell", "bell")
+      );
+    } else {
+      const sprout = book.chapter?.sprout;
+      node.append(
+        clueButton(
+          sprout && sprout !== "carried" ? "Compass clue" : "Elara’s sprout",
+          "sprout"
+        )
+      );
+    }
+  };
   function card(id: Villager, detail: boolean) {
     const story = tales[id];
     const { name, xp } = guides[id];
@@ -303,6 +352,9 @@ export function questHud(
     const reward = done ? `★ Complete · +${xp} XP` : `+${xp} XP`;
     cardNode.append(textNode("strong", reward));
     actions(cardNode, id, detail, ready);
+    if (done) {
+      investigation(cardNode, id);
+    }
     if (!(detail || done)) {
       let status = "Available";
       if (phase === "active") {
@@ -320,7 +372,7 @@ export function questHud(
       ? guides[selected].name
       : `Quest journal · ${count}/3`;
     bar.append(textNode("h1", title));
-    if (!selected) {
+    if (!(selected || clue)) {
       if (won && !showTrail) {
         bar.append(
           button(showChronicle ? "Quests" : "Chronicle", () => {
@@ -348,6 +400,163 @@ export function questHud(
     bar.append(button("Close", close));
     return bar;
   };
+  const originPage = () => {
+    const section = document.createElement("section");
+    section.className = "origin-page";
+    const { chapter } = book;
+    const complete = chapter?.origin === "done";
+    const action = chapter?.paused ? "resume" : "skip";
+    const control = button(chapter?.paused ? "Resume" : "Skip", () =>
+      send({ id: "origin", action })
+    );
+    section.append(
+      textNode("h2", "The Falling Star"),
+      textNode(
+        "small",
+        complete
+          ? "The star sank beneath the pond. Lumi stayed to watch."
+          : "Travel to Moonmeadow. Jump by the star just east of the trail sign, then inspect the reflection."
+      )
+    );
+    if (!chapter || complete) {
+      section.append(
+        button(complete ? "Replay" : "Start", () =>
+          send({ id: "origin", action: complete ? "replay" : "start" })
+        )
+      );
+    } else {
+      section.append(control);
+    }
+    const lumi = clueButton("Lumi", "lumi");
+    lumi.className = "meet-lumi";
+    section.append(lumi);
+    return section;
+  };
+  function lumiPage() {
+    const section = document.createElement("section");
+    section.className = "lumi-page";
+    const choice = book.chapter?.lumi;
+    section.append(textNode("h2", "Lumi at the pond"));
+    if (choice) {
+      section.append(
+        textNode(
+          "small",
+          memories[choice] +
+            " Lumi points east to a hidden trail of silver prints. Show Mira where they end."
+        ),
+        textNode(
+          "p",
+          "A figure in the water asks, “Who still rings the bell in the city beneath the pond?”"
+        )
+      );
+    } else if (hero?.grounded && atPond(hero)) {
+      section.append(
+        textNode(
+          "small",
+          "Lumi watches the star. How will you say hello? Lumi will remember."
+        )
+      );
+      const options = [
+        ["food", "Offer food"],
+        ["wait", "Wait quietly"],
+        ["reflection", "Inspect the reflection"],
+      ] as const;
+      for (const [action, label] of options) {
+        section.append(button(label, () => send({ id: "lumi", action })));
+      }
+    } else {
+      section.append(
+        textNode(
+          "small",
+          "Meet Lumi by the pond just east of the Moonmeadow sign."
+        )
+      );
+    }
+    section.append(button("All quests", () => open()));
+    return section;
+  }
+  const presentVillager = (id: Villager) => {
+    if (canTalk(id)) {
+      visit = button(`Enter ${shops[id].title}`, () => {
+        close();
+        market.enter(id);
+      });
+      visit.disabled = market.busy();
+      visit.className = "visit";
+      dialog.append(visit);
+    }
+    dialog.append(
+      card(id, true),
+      button("All quests", () => open())
+    );
+  };
+  const shoreLink = () =>
+    clueButton(
+      book.chapter?.shore ? "The lost shore" : "Willowbrook crossing",
+      "shore"
+    );
+  const presentClue = (page: Clue) => {
+    if (page === "shore") {
+      dialog.append(
+        shorePage(
+          book.chapter?.shore,
+          Boolean(hero && atWorksite(hero)),
+          won,
+          send
+        ),
+        button("All quests", () => open())
+      );
+      return;
+    }
+    if (page === "lumi") {
+      dialog.append(lumiPage());
+      return;
+    }
+    if (page === "sprout") {
+      dialog.append(
+        sproutPage(
+          book,
+          hero && sproutSite(hero, stage),
+          Boolean(bag.thorn),
+          Boolean(canTalk("elara")),
+          send
+        ),
+        button("All quests", () => open())
+      );
+      return;
+    }
+    const content =
+      page === "bell"
+        ? bellPage(
+            Boolean(book.chapter?.bell),
+            Boolean(canTalk("bram")),
+            Boolean(bag.shell),
+            play,
+            send
+          )
+        : mapComparison(book, hero, send);
+    dialog.append(
+      content,
+      button("All quests", () => open())
+    );
+  };
+  const overview = (count: number) => {
+    if (hasThreeClues(book.chapter)) {
+      dialog.append(shoreLink());
+    }
+    dialog.append(originPage());
+    for (const id of villagers) {
+      dialog.append(card(id, false));
+    }
+    dialog.append(
+      textNode(
+        "small",
+        count === 3
+          ? "★ Meadow guide · Star earned"
+          : "Complete all three to earn a gold star beside your name."
+      )
+    );
+  };
   const render = (error = "") => {
     const count = villagers.filter((id) => book[id] === "done").length;
     const bar = header(count);
@@ -357,48 +566,46 @@ export function questHud(
     if (error) {
       dialog.append(textNode("p", error));
     }
-    if (showChronicle) {
+    if (clue) {
+      presentClue(clue);
+      if (clue !== "shore" && hasThreeClues(book.chapter)) {
+        dialog.append(shoreLink());
+      }
+    } else if (showChronicle) {
       dialog.append(chronicle(won, seals, request));
     } else if (showTrail) {
       dialog.append(trailNotes(bag));
     } else if (selected) {
-      const id = selected;
-      if (canTalk(id)) {
-        visit = button(`Enter ${shops[id].title}`, () => {
-          close();
-          market.enter(id);
-        });
-        visit.disabled = market.busy();
-        visit.className = "visit";
-        dialog.append(visit);
-      }
-      dialog.append(
-        card(selected, true),
-        button("All quests", () => open())
-      );
+      presentVillager(selected);
     } else {
-      for (const id of villagers) {
-        dialog.append(card(id, false));
-      }
-      dialog.append(
-        textNode(
-          "small",
-          count === 3
-            ? "★ Meadow guide · Star earned"
-            : "Complete all three to earn a gold star beside your name."
-        )
-      );
+      overview(count);
     }
   };
-  function open(id?: Villager) {
+  function contacts(player: Hero) {
+    if (atWorksite(player)) {
+      return "shore";
+    }
+    const site = sproutSite(player, stage);
+    if (site) {
+      return site;
+    }
+    if (atReflection(player)) {
+      return "reflection";
+    }
+    return player.grounded && atPond(player)
+      ? "pond"
+      : villagers.filter(canTalk).join();
+  }
+  function open(id?: Villager, page?: Clue) {
     if (
       !(available && hero?.hp) ||
       (!dialog?.open && document.querySelector("dialog[open]"))
     ) {
       return;
     }
-    range = villagers.filter(canTalk).join();
+    range = contacts(hero);
     selected = id && canTalk(id) ? id : undefined;
+    clue = page;
     showTrail = !selected && inForest(hero);
     hint = false;
     showChronicle = false;
@@ -418,6 +625,8 @@ export function questHud(
   }
   const reset = () => {
     close();
+    origin.reset();
+    bell.reset();
     talk.hidden = true;
     toggle.disabled = true;
     available = false;
@@ -429,7 +638,36 @@ export function questHud(
   };
   signal.addEventListener("abort", reset, { once: true });
   toggle.addEventListener("click", () => open(), { signal });
+  const siteHere = () => {
+    if (!(available && hero)) {
+      return;
+    }
+    if (
+      atWorksite(hero) &&
+      hasThreeClues(book.chapter) &&
+      !book.chapter?.shore
+    ) {
+      return "shore";
+    }
+    return !book.chapter?.sprout && sproutSite(hero, stage);
+  };
+  const labels = {
+    shore: "Examine sand",
+    pollen: "Silver pollen",
+    roots: "Silver sprout",
+  };
   const drawContact = () => {
+    const site = siteHere();
+    if (site) {
+      if (talk.hidden) {
+        talk.hidden = false;
+      }
+      if (talk.value !== site) {
+        talk.value = site;
+        talk.textContent = labels[site];
+      }
+      return;
+    }
     const contact = available ? villagers.find(canTalk) : undefined;
     if (talk.hidden === Boolean(contact)) {
       talk.hidden = !contact;
@@ -440,6 +678,11 @@ export function questHud(
     }
   };
   const conversation = () => {
+    const site = siteHere();
+    if (site) {
+      open(undefined, site === "shore" ? "shore" : "sprout");
+      return;
+    }
     const contact = villagers.find(canTalk);
     if (contact) {
       open(contact);
@@ -456,6 +699,7 @@ export function questHud(
         open();
       }
       if (event.code === "KeyT") {
+        origin.interact();
         conversation();
       }
     },
@@ -463,6 +707,7 @@ export function questHud(
   );
   return {
     reset,
+    ring: bell.ring,
     victory(at: number) {
       if (at === won) {
         return;
@@ -493,6 +738,22 @@ export function questHud(
         selected &&
         book[selected] === "available" &&
         update.book[selected] === "active";
+      if (
+        book.chapter?.sprout === "carried" &&
+        update.book.chapter?.sprout &&
+        update.book.chapter.sprout !== "carried"
+      ) {
+        plant.planted();
+      }
+      if (
+        available &&
+        !book.chapter?.shore &&
+        update.book.chapter?.shore &&
+        !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ) {
+        flash(scene, "moon-halo", crossing.site, DEPTH - 10);
+      }
+      origin.sync(book.chapter, update.book.chapter, update.error);
       ({ book } = update);
       if (accepted || update.earned) {
         close();
@@ -507,15 +768,21 @@ export function questHud(
       time: number,
       placed: Nameplate[],
       skyline: string,
+      hollowStage: number,
       home: boolean
     ) {
       hero = player;
+      stage = hollowStage;
+      plant.draw(book, stage, skyline, home, time, dialog.open);
+      const answering = bell.draw(skyline, home, time, placed);
+      origin.draw(player, book.chapter, time, home || answering);
+      point(player, book, home);
       if (home) {
         return;
       }
       drawContact();
       if (dialog.open) {
-        const current = villagers.filter(canTalk).join();
+        const current = contacts(player);
         if (!player.hp) {
           close();
         } else if (range !== current) {

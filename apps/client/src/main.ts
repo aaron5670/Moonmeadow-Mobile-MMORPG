@@ -8,6 +8,7 @@ import type {
   WorldState,
 } from "@rpg/protocol";
 import {
+  BELL_REPLY,
   CHAT,
   CHRONICLE,
   CROSSING,
@@ -283,6 +284,7 @@ class MeadowScene extends Phaser.Scene {
       this.market,
       (intent) => this.room?.send(QUEST, intent),
       (event) => this.room?.send(CHRONICLE, event),
+      (pitch) => this.audio?.play("chime", pitch),
       this.lifetime.signal
     );
     this.life = livingWorld(this);
@@ -561,6 +563,11 @@ class MeadowScene extends Phaser.Scene {
     listen<unknown>(HILL_CREDIT, (raw) => {
       if (typeof raw === "boolean") {
         this.eventView?.credited(raw);
+      }
+    });
+    listen<unknown>(BELL_REPLY, (value) => {
+      if (value === true) {
+        this.quests?.ring();
       }
     });
     listen<JournalUpdate>(JOURNAL, (update) => this.quests?.sync(update));
@@ -898,6 +905,7 @@ class MeadowScene extends Phaser.Scene {
         time,
         this.placed,
         room.state.skyline,
+        room.state.stage,
         room.state.area !== "meadow"
       );
       this.atlas?.draw(room.state, self, time);

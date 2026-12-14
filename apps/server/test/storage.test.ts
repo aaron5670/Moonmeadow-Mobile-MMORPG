@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { CHESTS } from "@rpg/protocol";
+import type { Journal } from "@rpg/protocol";
+import { blankJournal, CHESTS, firstJournal } from "@rpg/protocol";
 import postgres from "postgres";
 import { defaults } from "../src/character.ts";
 import { cultivate } from "../src/farm.ts";
@@ -71,6 +72,7 @@ test("isolated PostgreSQL guest, stale writer protection and world recovery", {
       );
       const first = await store.claim(id);
 
+      assert.deepEqual(first.journal, firstJournal());
       const victory = randomUUID();
       await store.chronicle.finish(victory, [id, id], 100);
       assert.equal(
@@ -529,6 +531,47 @@ test("isolated PostgreSQL guest, stale writer protection and world recovery", {
         await homes.list(id, { action: "list", mode: "favorites" }),
         []
       );
+      const checkLegacy = async (old: Journal | null) => {
+        await tx`update ${tx(`${schema}.guests`)} set journal=${old && tx.json(old)} where id=${id}`;
+        const veteran = await persisted.claim(id);
+        assert.deepEqual(veteran.journal, old ?? blankJournal());
+        const withChapter = {
+          ...veteran.journal,
+          chapter: firstJournal().chapter,
+        };
+        assert.ok(
+          await persisted.saveJournal(
+            id,
+            veteran.writer,
+            veteran.journal,
+            withChapter,
+            0
+          )
+        );
+        assert.equal(
+          await persisted.saveJournal(
+            id,
+            veteran.writer,
+            veteran.journal,
+            withChapter,
+            0
+          ),
+          false
+        );
+        const legacySave = await (await storage(tx, schema)).claim(id);
+        assert.deepEqual(legacySave.journal, withChapter);
+        assert.equal(legacySave.xp, veteran.xp);
+      };
+      await checkLegacy(null);
+      await checkLegacy(blankJournal());
+      await checkLegacy({ ...blankJournal(), mira: "active", west: true });
+      await checkLegacy({
+        mira: "done",
+        bram: "done",
+        elara: "done",
+        west: true,
+        east: true,
+      });
       assert.equal(
         (await auth.start(signedIn, { action: "logout" })).status,
         200

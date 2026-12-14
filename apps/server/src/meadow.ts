@@ -11,6 +11,7 @@ import {
   ATTACK,
   advance,
   animateMovement,
+  BELL_REPLY,
   blankJournal,
   byHillGate,
   CHAT,
@@ -28,6 +29,7 @@ import {
   followFox,
   GATHER,
   gatheringIntent,
+  guides,
   HEAL,
   HILL_BELL,
   HILL_CREDIT,
@@ -323,7 +325,13 @@ export class Meadow extends Room<{ state: WorldState }> {
     this.onMessage(QUEST, (client, raw: unknown) => {
       const body = this.bodies.get(client.sessionId);
       if (body?.connected) {
-        body.quests.act(raw, body.inventory, this.clock.elapsedTime);
+        body.quests.act(
+          raw,
+          body.inventory,
+          this.clock.elapsedTime,
+          this.state.stage,
+          this.state.hillVictory
+        );
       }
     });
     this.onMessage(HOLLOW, (client, raw: unknown) => this.explore(client, raw));
@@ -374,14 +382,24 @@ export class Meadow extends Room<{ state: WorldState }> {
       if (!actor) {
         return;
       }
-      if (actor.connected && actor.player.hp) {
-        acceptMove(actor, raw, this.clock.elapsedTime);
+      if (
+        actor.connected &&
+        actor.player.hp &&
+        acceptMove(actor, raw, this.clock.elapsedTime)
+      ) {
+        actor.quests.jumped(this.clock.elapsedTime);
       }
     });
     this.onMessage(JUMP, (client, raw: unknown) => {
       const body = this.bodies.get(client.sessionId);
-      if (body?.player.hp && raw === true) {
+      if (
+        body?.connected &&
+        body.player.hp &&
+        body.player.grounded &&
+        raw === true
+      ) {
         jump(body);
+        body.quests.jumped(this.clock.elapsedTime);
       }
     });
     this.clock.setInterval(() => {
@@ -1252,6 +1270,20 @@ export class Meadow extends Room<{ state: WorldState }> {
         (update) => {
           if (body.connected) {
             body.client.send(JOURNAL, update);
+          }
+        },
+        () => {
+          body.happyUntil = this.clock.elapsedTime + 1800;
+        },
+        () => {
+          for (const listener of this.bodies.values()) {
+            if (
+              listener.connected &&
+              listener.player.y <= 480 &&
+              Math.abs(listener.player.x - guides.bram.x) <= 160
+            ) {
+              listener.client.send(BELL_REPLY, true);
+            }
           }
         }
       ),

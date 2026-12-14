@@ -30,6 +30,7 @@
       <div aria-hidden="true" id="sparks"></div>
       <div id="opening">
         <h1>Moonmeadow</h1>
+        <p id="star-hook">A star fell into the pond. The sky is empty.</p>
         <p id="welcome" role="status">Connecting…</p>
         <div hidden id="start-new">
           <button class="primary" id="guest" type="button">
@@ -194,6 +195,13 @@
       </div>
       <div id="messages">
         <div id="connection" role="status">Connecting…</div>
+        <section aria-label="The Falling Star" hidden id="origin">
+          <span id="origin-lead" role="status"></span>
+          <button hidden id="inspect-star" type="button">
+            Inspect reflection (T)
+          </button>
+          <button id="skip-star" type="button">Skip</button>
+        </section>
         <div id="notice" role="status"></div>
         <div hidden id="encounter" role="status"></div>
         <div hidden id="treasure" role="status"></div>

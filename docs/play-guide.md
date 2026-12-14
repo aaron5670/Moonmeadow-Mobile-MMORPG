@@ -16,6 +16,18 @@ After creating an account or adding a password, open **Game menu → Recovery co
 
 If you forget your password, open **Sign in → Use recovery code** on a fresh browser profile. Enter your username, saved code and a new password. Resetting ends your other sessions and spends the code. Sign in normally, then create a fresh code. If the connection drops during reset, try signing in with the new password first. An unlinked guest cannot recover a lost browser cookie. Temporary preview accounts disappear when their server stops.
 
+### The Falling Star
+
+A star shines in the pond just right of the Moonmeadow trail sign. Jump beside it with **▲** or **Space**, then land and choose **Inspect reflection** or press **T**. Watch what Lumi does. You can use the travel map or meet friends immediately.
+
+Choose **Skip** to save this step for later. Open **Journal (Q) → The Falling Star** to **Resume**, or **Replay** after the discovery. Existing adventurers can choose **Start** there. Use **Travel map → Moonmeadow** to return to the pond. Your village quests and forest rewards stay with you.
+
+### Lumi at the pond
+
+Stand beside the pond in Moonmeadow and open **Journal (Q) → Lumi**. You can do this even if you skipped the opening. **Offer food**, **Wait quietly** or **Inspect the reflection**. Lumi remembers your first choice even if you replay the opening. No food from your bag is needed.
+
+Return to the pond for a familiar greeting. Follow the silver prints east and ask Mira about the map. Read the figure’s question again under **Lumi**. Your choice is private. Nearby adventurers see Lumi hop with a heart. This leaves your Whispering Forest bond and shards unchanged.
+
 ## Playing on a phone
 
 Use the top-right icons for the map, journal, backpack and **Game menu**. Actions such as talking to a villager or tending your garden appear near the movement controls when you get close. The menu shows your position and how many players are in the room. When space is tight, check XP in **Backpack → Gear**. Healing controls appear when you take damage.
@@ -144,6 +156,30 @@ Open **Journal** (book icon on small screens, **Q** on keyboard). Tap a villager
 
 Equipped and previously collected relics count and stay yours. Each reward is permanent for your saved guest and can be claimed once. All three earn a gold star beside your name, visible to other players.
 
+### Mira’s map
+
+After claiming Mira’s survey reward, open **Journal → Mira’s map**. Travel to Moonmeadow, walk east past the pond and follow the arrow above Lumi to the east stone. Stand there and open the map again. Compare the three shapes with the ones in the water. Tap the missing landmark or use **Tab** and **Enter**. Try again if Mira gives you a hint.
+
+Read the discovery anywhere under **Journal → Map clue**. The map is yours even if you skipped the opening or finished the survey long ago. It adds a lead without awarding the survey XP again.
+
+### Bram’s bell
+
+After claiming **A lighter shield**, stand beside Bram at Ember Forge and open **Journal → Bram’s bell**. The Gloom shell can stay equipped. Match its three symbols from left to right with taps or **Tab** and **Enter**. There is no timer. Sound is optional. On a wrong note, try the whole pattern again. Closing the page or reconnecting clears an unfinished attempt.
+
+The forge bell answers for nearby players. **Journal → Bell clue** keeps your discovery. You can solve the bell before or after Mira’s map, even if you finished Bram’s quest long ago. You keep the shell and the original reward.
+
+### Elara’s compass
+
+After defeating Elder Bloom, stand by the roots. Tap **Silver sprout** or press **T**, then **Examine sprout**. If the group has left, bring Bloomthorn to the surface entrance of Crystal Hollow and choose **Silver pollen** instead. You can keep Bloomthorn equipped. The pollen also shows first-time visitors where to look.
+
+Finish **The last bloom** and stand beside Elara. Open **Journal → Elara’s sprout** and choose **By the window** or **In the garden**. Close the journal to see where the sprout points. **Compass clue** keeps your discovery. This is your own choice and uses no farm space.
+
+### The lost shore
+
+Find the **Map clue**, **Bell clue** and **Compass clue** in any order. Choose **Map → Willowbrook crossing**. At the worksite lantern, tap **Examine sand** or press **T**, then choose **Combine clues**. If the hill guardian has fallen, the light from Lantern Walk reveals the trail. Otherwise you can follow the sand yourself, even before anyone builds the crossing.
+
+Open **Journal → The lost shore** to reread your discovery and find the next destination. Visit Mira, Bram and Elara again to hear their replies. Sunken Quay is a lead for a future expedition. It is not yet a map route.
+
 ## Crystal Hollow
 
 Travel to **Crystal Hollow** east of spawn (X 4376). At the stone arch, tap **Crystal Hollow** or press **R**. Head right. Defeat Gloomwing, then walk to the first chest and tap **Open chest** or press **R**. Equip the Gloom shell in **Backpack → Gear** for 16 defense. The chest also awards 10 XP.
@@ -158,7 +194,7 @@ Choose **Map → Whispering Forest** from the surface. Tap the nearby action or 
 
 1. **Meet Lumi at the berry bush.** Share berries, then head right. The Moonfall page in your journal (**Q**) shows your bond with Lumi and the clues you’ve found.
 2. **Rebuild the cedar bridge.** Follow the gold arrow to the logs. Tap **Pick up beam** or press **R**, then walk right to the first lantern and choose **Place beam**. Repeat until the bridge is complete. If you already have wood, you can choose **Use 1 wood** at the lantern or pick up a free beam instead. Your map shows how many of the three sections you have built. If you helped build the old shared bridge, your own sections count.
-3. **Listen for an Echo.** Play with Lumi at the waterfall. Follow the fox east and jump onto the teal ledge. Listen to the Echo for a moon shard and a permanent **Bell Moonstone** shortcut on your map.
+3. **Choose your path.** After finishing your bridge, you can walk east straight to the bell. For a shortcut, listen for an Echo. Play with Lumi at the waterfall. Follow the fox east and jump onto the teal ledge. Listen to the Echo for a moon shard and a permanent **Bell Moonstone** shortcut on your map.
 4. **Ring the star bell.** Your Starwarden appears after the shower. Only your attacks damage it, and its shockwaves can only hit you. Attack from close range and jump at **Jump now!** to dodge the shockwave. Heal between attacks. The guardian has 22 HP and retreats after two minutes if undefeated. You can ring the bell again after a retreat.
 5. **Collect the fragment.** After you win, you have three minutes to reach the crystal east of the bell. Collect it before ending your session. Claim once per event for 15 gold, a moon shard and permanent access to the Starwarden mantle and Starbloom. The bell becomes available again when the glow fades.
 

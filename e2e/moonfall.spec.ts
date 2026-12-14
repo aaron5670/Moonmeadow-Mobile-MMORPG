@@ -158,8 +158,18 @@ test("shared forest, personal bridges and solo Starwardens", async ({
       .tap();
     await expect(page.locator("#quests")).toContainText("A city glimmers");
     await page.keyboard.press("Escape");
+    await other.keyboard.press("m");
+    await expect(other.locator("#atlas")).toBeVisible();
+    await expect(
+      other.locator("#atlas .route").filter({ hasText: "Bell Moonstone" })
+    ).toHaveCount(0);
+    await other.keyboard.press("Escape");
     await go(page, "Bell Moonstone");
+    await expect(page.locator("#position")).toHaveText("X 1736");
     await walk(other, 1736);
+    await expect(
+      other.getByRole("button", { name: "Ring star bell" })
+    ).toBeVisible();
     await page.getByRole("button", { name: "Ring star bell" }).tap();
     await expect(guestHint).toContainText(
       "Ring the bell to face your Starwarden"
@@ -192,6 +202,7 @@ test("shared forest, personal bridges and solo Starwardens", async ({
     await page.getByRole("button", { name: "Collect fragment" }).tap();
     await expect(hint).toContainText("Starbloom unlocked");
     await go(page, "Bell Moonstone");
+    await expect(page.locator("#position")).toHaveText("X 1736");
     await page.getByRole("button", { name: "Craft Starlight" }).tap();
     await expect(hint).toContainText("Starlight lamp unlocked");
     await page.keyboard.press("i");

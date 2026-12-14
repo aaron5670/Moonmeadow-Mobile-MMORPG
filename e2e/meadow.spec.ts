@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Page, TestInfo } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 import { enter } from "./enter.js";
 
@@ -6,6 +6,7 @@ const dashLanding = /^X 39(?:3[6-9]|4[0-7])$/u;
 const pickFruit = /^Pick /u;
 const destinations = {
   meadow: ["Moonmeadow", 4104],
+  crossing: ["Willowbrook crossing", 3128],
   mira: ["Moon Market", 3816],
   bram: ["Ember Forge", 3912],
   elara: ["Dew Apothecary", 3720],
@@ -356,10 +357,121 @@ test("craft, equip and remove a woven vest by touch", async ({
   await expect(page.locator("#equipment")).toContainText("0 DEF");
 });
 
+async function answerBell(page: Page, observer: Page, info: TestInfo) {
+  const journal = page.locator("#quests");
+  const song = journal.locator(".bell-page");
+  const tap = (name: string) => journal.getByRole("button", { name }).tap();
+  await page.getByRole("button", { name: "Game menu" }).tap();
+  await page.locator("#mute").check();
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.keyboard.press("q");
+  await tap("Bram’s bell");
+  await expect(song).toContainText("★ Star → ≈ Wave → ☾ Moon");
+  await tap("Moon");
+  await tap("Star");
+  await tap("Wave");
+  await expect(journal).toContainText("Start with the star.");
+  await page.screenshot({ path: info.outputPath("bell-tall.png") });
+  await tap("Star");
+  await expect(song.locator("output")).toHaveText("★ Star");
+  await page.setViewportSize({ width: 568, height: 320 });
+  await page.screenshot({ path: info.outputPath("bell-wide.png") });
+  // Give the second sequence its own 200 ms quest window.
+  await song
+    .getByRole("button", { name: "Wave" })
+    .press("Enter", { delay: 250 });
+  await song.getByRole("button", { name: "Moon" }).press("Space");
+  await expect(song).toContainText(
+    "A second bell answered from under the water."
+  );
+  await tap("Close");
+  await expect(observer.locator("#origin")).toBeHidden();
+  await observer.screenshot({ path: info.outputPath("bell-observer.png") });
+  await page.screenshot({ path: info.outputPath("bell-answer.png") });
+  await expect(observer.locator("#origin")).toBeVisible();
+  await observer.keyboard.press("q");
+  await expect(observer.locator("#quests")).toContainText(
+    "Quest journal · 0/3"
+  );
+  await expect(observer.locator("#quests")).not.toContainText("Bell clue");
+  await expect(page.locator("#stats")).toContainText("95 XP");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.keyboard.press("i");
+  await page.locator("#gear").tap();
+  await expect(page.locator("#equipment")).toContainText("16 DEF");
+  await page.keyboard.press("Escape");
+}
+
+async function lostShore(page: Page, info: TestInfo) {
+  const journal = page.locator("#quests");
+  const tap = (name: string) =>
+    journal.getByRole("button", { name, exact: true }).tap();
+  const position = async () =>
+    Number((await page.locator("#position").innerText()).slice(2));
+  await page.setViewportSize({ width: 844, height: 390 });
+  await travel(page, "mira");
+  await page.keyboard.press("t");
+  await tap("Accept quest");
+  await expect(journal).toBeHidden();
+  await travel(page, "meadow");
+  await page.keyboard.down("ArrowLeft");
+  await expect.poll(position, { intervals: [50] }).toBeLessThan(4049);
+  await page.keyboard.up("ArrowLeft");
+  await page.keyboard.down("ArrowRight");
+  await expect.poll(position, { intervals: [50] }).toBeGreaterThan(4159);
+  await page.keyboard.up("ArrowRight");
+  await travel(page, "mira");
+  await page.keyboard.press("t");
+  await tap("Claim reward");
+  await expect(journal).toBeHidden();
+  await travel(page, "meadow");
+  await page.keyboard.down("ArrowRight");
+  await expect.poll(position, { intervals: [50] }).toBeGreaterThan(4160);
+  await page.keyboard.up("ArrowRight");
+  await page.keyboard.press("q");
+  await tap("Mira’s map");
+  await tap("Bell tower");
+  await tap("Willowbrook crossing");
+  await expect(journal).toContainText("worksite lantern");
+  await tap("Close");
+  await travel(page, "crossing");
+  await expect(page.locator("#talk")).toHaveText("Examine sand");
+  await page.screenshot({ path: info.outputPath("shore-bank.png") });
+  await page.keyboard.press("t");
+  await tap("Combine clues");
+  await expect(journal).toContainText(
+    "The bell guides stranded travelers home"
+  );
+  await expect(journal).toContainText("Elder Bloom held sand");
+  await expect(journal).toContainText("The guardian keeps the crossing open");
+  await expect(journal).toContainText("Sunken Quay");
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.screenshot({ path: info.outputPath("shore-tall.png") });
+  await page.setViewportSize({ width: 568, height: 320 });
+  await page.screenshot({ path: info.outputPath("shore-wide.png") });
+  await tap("Close");
+  await expect(page.locator("#stats")).toContainText("170 XP");
+  await page.keyboard.press("q");
+  await tap("The lost shore");
+  await expect(journal).toContainText("Sunken Quay");
+  await tap("Close");
+  const reply = async (id: "mira" | "bram" | "elara", words: string) => {
+    await travel(page, id);
+    await page.keyboard.press("t");
+    await expect(journal).toContainText(words);
+    await tap("Close");
+  };
+  await reply("mira", "steps at Sunken Quay");
+  await reply("bram", "I’ll keep ringing");
+  await reply("elara", "a living map");
+}
+
 test("clear Crystal Hollow, loot both chests and return wearing the relics", async ({
   page,
+  browser,
 }, info) => {
-  test.setTimeout(65_000);
+  test.setTimeout(105_000);
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await enter(page);
@@ -400,6 +512,9 @@ test("clear Crystal Hollow, loot both chests and return wearing the relics", asy
   await expect(explore).toBeVisible();
   await expect(explore).toHaveText("Crystal Hollow");
   await page.screenshot({ path: info.outputPath("gate.png") });
+  await page.getByRole("button", { name: "Silver pollen" }).tap();
+  await expect(journal).toContainText("bring Bloomthorn back to this gate");
+  await questButton("Close");
   await page.keyboard.press("r");
   await expect(encounter).toContainText("Gloomwing");
   await page.keyboard.down("ArrowRight");
@@ -459,6 +574,13 @@ test("clear Crystal Hollow, loot both chests and return wearing the relics", asy
   );
   await strike(9);
   await expect(encounter).toContainText("Hollow cleared");
+  await expect(page.locator("#talk")).toHaveText("Silver sprout");
+  await page.screenshot({ path: info.outputPath("sprout-roots.png") });
+  await page.keyboard.press("t");
+  await expect(journal).toContainText("Elder Bloom’s roots");
+  await questButton("Examine sprout");
+  await expect(journal).toContainText("Silver sand clings to the sprout");
+  await questButton("Close");
   await move(4346);
   await explore.tap();
   await expect(page.locator("#treasure")).toContainText("Bloomthorn");
@@ -473,10 +595,40 @@ test("clear Crystal Hollow, loot both chests and return wearing the relics", asy
   await expect(page.locator("#position")).toHaveText("X 4104");
   await travel(page, "bram");
   await talkTo("Bram", "Claim reward");
+  const observer = await browser.newPage({
+    locale: "nl-NL",
+    hasTouch: true,
+    reducedMotion: "reduce",
+    viewport: { width: 390, height: 844 },
+  });
+  await enter(observer);
+  await travel(observer, "bram");
+  await expect(observer.locator("#origin")).toBeVisible();
+  await answerBell(page, observer, info);
+  await observer.close();
   await expect(page.locator("#stats")).toContainText("95 XP");
   await travel(page, "elara");
   await talkTo("Elara", "Claim reward");
   await expect(page.locator("#stats")).toContainText("155 XP");
+  await page.setViewportSize({ width: 320, height: 568 });
+  // Let the 200 ms quest gate reopen after the original turn-in.
+  await page.keyboard.press("q", { delay: 250 });
+  await questButton("Elara’s sprout");
+  await expect(journal).toContainText("where to plant");
+  await page.screenshot({ path: info.outputPath("sprout-tall.png") });
+  await page.setViewportSize({ width: 568, height: 320 });
+  await page.screenshot({ path: info.outputPath("sprout-wide.png") });
+  await journal.getByRole("button", { name: "In the garden" }).press("Enter");
+  await expect(journal).toContainText("the sprout bends west");
+  await questButton("Close");
+  await page.keyboard.press("i");
+  await page.locator("#gear").tap();
+  await expect(page.locator("#equipment")).toContainText("9 ATK");
+  // Hold through the 800 ms bend so the screenshot captures its direction.
+  await page.keyboard.press("Escape", { delay: 900 });
+  await expect(page.locator("#stats")).toContainText("155 XP");
+  await page.screenshot({ path: info.outputPath("sprout-planted.png") });
+  await lostShore(page, info);
   expect(errors).toEqual([]);
 });
 
@@ -534,6 +686,47 @@ test("quest journal tracks the meadow survey and awards Mira's seal", async ({
     )
   ).resolves.toBe(true);
   await page.screenshot({ path: info.outputPath("journal-wide.png") });
+  await tap("Mira’s map");
+  await expect(dialog).toContainText("Walk right past the pond");
+  await expect(dialog.getByRole("button", { name: "Bell tower" })).toHaveCount(
+    0
+  );
+  await tap("Close");
+  await travel(page, "meadow");
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.keyboard.down("ArrowRight");
+  await expect.poll(position, { intervals: [50] }).toBeGreaterThan(4160);
+  await page.keyboard.up("ArrowRight");
+  await page.screenshot({ path: info.outputPath("east-stone.png") });
+  await journal.tap();
+  await tap("Mira’s map");
+  await expect(
+    dialog.getByRole("img", {
+      name: "Water reflects a pine, a gap and an arch.",
+    })
+  ).toBeVisible();
+  await expect(dialog).toContainText("Which landmark is missing");
+  await tap("Pine");
+  await expect(dialog).toContainText(
+    "Which roof stood between the pine and the arch?"
+  );
+  await expect(
+    dialog.evaluate(
+      (el) =>
+        el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight
+    )
+  ).resolves.toBe(true);
+  await page.screenshot({ path: info.outputPath("map-tall.png") });
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.screenshot({ path: info.outputPath("map-wide.png") });
+  // Allow the server’s 200 ms quest throttle after the wrong guess.
+  await page.waitForTimeout(250);
+  await dialog.getByRole("button", { name: "Bell tower" }).press("Enter");
+  await expect(dialog).toContainText("The bell tower is missing.");
+  await tap("All quests");
+  await tap("Map clue");
+  await expect(dialog).toContainText("Ask Bram about the bell.");
+  await expect(page.locator("#stats")).toContainText("15 XP");
 });
 
 test("village shops trade, remember a gift and return to the same door", async ({

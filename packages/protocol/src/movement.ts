@@ -2,6 +2,7 @@ import { ROOM_Y, roomCenter, roomNumber } from "./cottage.ts";
 import type { Direction } from "./index.ts";
 
 export const TILE = 16;
+export const FLOOR = 24 * TILE;
 export const COLUMNS = 512;
 export const ROWS = 128;
 export const WORLD_WIDTH = COLUMNS * TILE;

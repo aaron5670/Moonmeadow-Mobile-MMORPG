@@ -109,6 +109,10 @@ export function audioMixer(scene: Phaser.Scene, signal: AbortSignal) {
       voice = sound.add(key);
       voices.set(key, voice);
     }
+    // A new shell note may arrive before the previous chime has faded.
+    if (key === "chime" && rate !== 1 && voice.isPlaying) {
+      voice.stop();
+    }
     // A group of nearby slimes can trigger the same cue in a single patch.
     if (!voice.isPlaying) {
       voice.play({ volume: level.valueAsNumber * effectsGain, rate, pan });

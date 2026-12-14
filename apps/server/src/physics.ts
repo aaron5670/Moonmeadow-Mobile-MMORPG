@@ -23,19 +23,21 @@ export function acceptMove(
 ) {
   const input = movement.safeParse(raw);
   if (!input.success) {
-    return;
+    return false;
   }
   body.expires = now + INPUT_TIMEOUT_MS;
   const command = input.data;
   if (typeof command === "number") {
     body.axis = command;
-    return;
+    return false;
   }
   body.axis = command.axis;
   body.player.moveId = command.seq;
-  if (command.jump) {
+  if (command.jump && body.player.grounded) {
     jump(body);
+    return true;
   }
+  return false;
 }
 
 // Terrain is immutable for a room. Check every column swept by the standing

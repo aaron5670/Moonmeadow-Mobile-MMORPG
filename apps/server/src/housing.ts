@@ -2,7 +2,7 @@ import type { Client } from "@colyseus/core";
 import { ClientState, matchMaker, ServerError } from "@colyseus/core";
 import type { HomeIntent, HomeReply, WorldState } from "@rpg/protocol";
 import {
-  blankJournal,
+  firstJournal,
   HILL_ROOM,
   HOME_REPLY,
   HOME_ROOM,
@@ -182,7 +182,7 @@ export class Housing {
         inventory: {},
         look: user.look,
         profile: starter,
-        journal: blankJournal(),
+        journal: firstJournal(),
         position: undefined,
       });
     }

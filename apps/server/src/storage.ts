@@ -5,6 +5,7 @@ import {
   blankJournal,
   COLUMNS,
   ELITE_XP,
+  firstJournal,
   journal,
   profile,
   ROWS,
@@ -170,8 +171,8 @@ export async function storage(sql: Sql | TransactionSql, schema = "moonfall") {
     },
     async issue(hash: string, look: Appearance, password: string | null) {
       const result =
-        await sql`insert into ${guests}(session_hash,expires_at,world_id,look,name_key,password_hash)
-      values(${hash},now()+interval '90 days','maanweide',${sql.json({ ...look })},${look.name.toLowerCase()},${password})
+        await sql`insert into ${guests}(session_hash,expires_at,world_id,look,name_key,password_hash,journal)
+      values(${hash},now()+interval '90 days','maanweide',${sql.json({ ...look })},${look.name.toLowerCase()},${password},${sql.json({ ...firstJournal() })})
       on conflict(name_key) do nothing returning id`;
       return result.length === 1;
     },
