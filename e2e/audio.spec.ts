@@ -163,3 +163,45 @@ test("failed healing and another player's jumps stay quiet, reconnect restores o
   await expect(root).toHaveAttribute("data-audible", "true");
   await expect(root).not.toHaveAttribute("data-effects");
 });
+
+const roomSocket = /sessionId=/u;
+
+test("the local jump sounds before the next room patch and lands only once", async ({
+  page,
+}) => {
+  const stream: { paused: boolean } = { paused: false };
+  const backlog: (string | Buffer)[] = [];
+  await page.routeWebSocket(roomSocket, (socket) => {
+    const server = socket.connectToServer();
+    server.onMessage((packet) => {
+      if (stream.paused) {
+        backlog.push(packet);
+        return;
+      }
+      for (const queued of backlog) {
+        socket.send(queued);
+      }
+      backlog.length = 0;
+      socket.send(packet);
+    });
+  });
+  await startGame(page);
+  const root = page.locator("html");
+  await page.keyboard.press("h");
+  await expect(root).toHaveAttribute("data-audible", "true");
+  await expect(root).not.toHaveAttribute("data-effects");
+  stream.paused = true;
+  await page.getByRole("button", { name: "Jump" }).tap();
+  await expect(root).toHaveAttribute("data-effects", "1");
+  await expect.poll(() => backlog.length).toBeGreaterThan(0);
+  await expect(page.locator("#position")).toHaveAttribute(
+    "data-grounded",
+    "true"
+  );
+  stream.paused = false;
+  await expect(root).toHaveAttribute("data-effects", "2");
+  await expect(page.locator("#position")).toHaveAttribute(
+    "data-grounded",
+    "true"
+  );
+});

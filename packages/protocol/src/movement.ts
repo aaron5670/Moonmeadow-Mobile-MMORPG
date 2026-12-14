@@ -7,6 +7,7 @@ export const ROWS = 128;
 export const WORLD_WIDTH = COLUMNS * TILE;
 
 export const STEP_MS = 1000 / 30;
+export const INPUT_TIMEOUT_MS = 400;
 export type Terrain = (column: number, row: number) => string | undefined;
 interface Body {
   player: { x: number; y: number; grounded: boolean };
@@ -22,7 +23,7 @@ export function indoorGround(column: number, row: number) {
 export const HALF_WIDTH = 6;
 export const HEIGHT = 17;
 const GRAVITY = 600;
-const SPEED = 72;
+export const WALK_SPEED = 72;
 
 export function jump(body: Body) {
   if (body.player.grounded) {
@@ -43,7 +44,10 @@ function horizontal(
   width: number
 ) {
   const { player } = body;
-  const x = Math.max(10, Math.min(width - 10, player.x + axis * SPEED * dt));
+  const x = Math.max(
+    10,
+    Math.min(width - 10, player.x + axis * WALK_SPEED * dt)
+  );
   const col = Math.floor((x + axis * HALF_WIDTH) / TILE);
   for (
     let row = Math.floor((player.y - HEIGHT) / TILE);
@@ -98,5 +102,31 @@ export function advance(
       body.player.x = horizontal(body, axis, dt, terrain, width);
     }
     body.player.y = vertical(body, dt, terrain);
+  }
+}
+
+// The atlas uses two idle frames, four walking, four running and two airborne.
+export function animateMovement(
+  body: Body & { stride: number; player: { frame: number; left: boolean } },
+  previousX: number,
+  time: number
+) {
+  const { player } = body;
+  const distance = player.x - previousX;
+  if (distance !== 0) {
+    player.left = distance < 0;
+  }
+  if (!player.grounded) {
+    player.frame = body.vy < 0 ? 10 : 11;
+    body.stride = 0;
+  } else if (distance === 0) {
+    body.stride = 0;
+    player.frame = Math.floor(time / 560) % 2;
+  } else {
+    body.stride += Math.abs(distance);
+    player.frame =
+      body.stride < 24
+        ? 2 + Math.floor(body.stride / 6)
+        : 6 + (Math.floor((body.stride - 24) / 5) % 4);
   }
 }

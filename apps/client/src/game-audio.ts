@@ -45,12 +45,9 @@ const tradeSounds = {
 
 // Colyseus mutates each schema in place. Retain just the edges we can hear.
 function snapshot(world: WorldState, hero: Hero) {
-  const { x, frame, grounded, happy, hp, attackId, xp } = hero;
+  const { happy, hp, attackId, xp } = hero;
   const { lights, stage, foeHp, tell } = world;
   return {
-    x,
-    frame,
-    grounded,
     happy,
     hp,
     attackId,
@@ -113,13 +110,27 @@ export function gameAudio(scene: Phaser.Scene, signal: AbortSignal) {
   let distance = 0;
   let below = false;
 
-  function footsteps(before: Previous, hero: Hero) {
-    const travel = Math.abs(hero.x - before.x);
-    if (!(hero.grounded && before.grounded) || travel > 24) {
+  let lastX = Number.NaN;
+  let grounded = false;
+  function footsteps(
+    x: number,
+    pose: Pick<Hero, "grounded" | "frame">,
+    hp: number
+  ) {
+    const travel = Math.abs(x - lastX);
+    const landed = !grounded && pose.grounded;
+    const jumped = grounded && pose.frame === 10;
+    ({ grounded } = pose);
+    lastX = hp ? x : Number.NaN;
+    if (!(hp && Number.isFinite(travel)) || travel > 24) {
       distance = 0;
-      if (hero.grounded && !before.grounded && before.hp) {
+      return;
+    }
+    if (landed || !grounded) {
+      distance = 0;
+      if (landed) {
         play("land");
-      } else if (before.frame !== 10 && hero.frame === 10) {
+      } else if (jumped) {
         play("jump");
       }
       return;
@@ -158,7 +169,6 @@ export function gameAudio(scene: Phaser.Scene, signal: AbortSignal) {
     location(below ? "music-hollow" : "music-meadow");
     if (previous) {
       personal(play, previous, hero);
-      footsteps(previous, hero);
       dungeon(play, previous, world, hero);
       const lamp = nearLamp(hero);
       if (
@@ -176,6 +186,7 @@ export function gameAudio(scene: Phaser.Scene, signal: AbortSignal) {
 
   return {
     sync,
+    footsteps,
     play,
     farm(action: FarmIntent["action"]) {
       play(farmSounds[action]);
@@ -198,6 +209,7 @@ export function gameAudio(scene: Phaser.Scene, signal: AbortSignal) {
     },
     reset() {
       previous = undefined;
+      lastX = Number.NaN;
       bag = undefined;
       distance = 0;
       below = false;

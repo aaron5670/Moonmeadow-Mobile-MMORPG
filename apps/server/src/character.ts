@@ -1,7 +1,5 @@
 import type { Appearance } from "@rpg/protocol";
 
-import type { Body } from "./physics.ts";
-
 export function defaults(slot: number): Appearance {
   return {
     name: `Scout${slot + 1}`,
@@ -12,29 +10,4 @@ export function defaults(slot: number): Appearance {
     fabric: (slot + 1) % 5,
     scarf: slot % 5,
   };
-}
-// The atlas uses two idle frames, four walking, four running and two airborne.
-export function animate(
-  body: Body & { stride: number },
-  previousX: number,
-  time: number
-) {
-  const { player } = body;
-  const distance = player.x - previousX;
-  if (distance !== 0) {
-    player.left = distance < 0;
-  }
-  if (!player.grounded) {
-    player.frame = body.vy < 0 ? 10 : 11;
-    body.stride = 0;
-  } else if (distance === 0) {
-    body.stride = 0;
-    player.frame = Math.floor(time / 560) % 2;
-  } else {
-    body.stride += Math.abs(distance);
-    player.frame =
-      body.stride < 24
-        ? 2 + Math.floor(body.stride / 6)
-        : 6 + (Math.floor((body.stride - 24) / 5) % 4);
-  }
 }

@@ -10,6 +10,7 @@ import type {
 import {
   ATTACK,
   advance,
+  animateMovement,
   blankJournal,
   COLUMNS,
   chestAt,
@@ -18,6 +19,7 @@ import {
   ELITE_XP,
   FARM,
   FARMED,
+  followFox,
   GATHER,
   gatheringIntent,
   HEAL,
@@ -70,14 +72,14 @@ import {
   workIntent,
 } from "@rpg/protocol";
 import { z } from "zod";
-import { animate, defaults } from "./character.ts";
+import { defaults } from "./character.ts";
 import { Regions } from "./chunks.ts";
 import { cancelAttack, combat, fighter, hurt } from "./combat.ts";
 import { gathering } from "./gathering.ts";
 import { barrier, carve, travel } from "./hollow.ts";
 import type { Housing, Journey } from "./housing.ts";
 import { reject } from "./housing.ts";
-import { dayTick, followFox, habitats } from "./life.ts";
+import { dayTick, habitats } from "./life.ts";
 import { applyPurchase, doorway, exchange } from "./market.ts";
 import { Moonfall } from "./moonfall.ts";
 import type { Body } from "./physics.ts";
@@ -315,7 +317,7 @@ export class Meadow extends Room<{ state: WorldState }> {
         this.damage(body.player, false, 28);
       }
       body.quests.survey(this.clock.elapsedTime);
-      animate(body, previousX, this.clock.elapsedTime);
+      animateMovement(body, previousX, this.clock.elapsedTime);
       followFox(
         body.player,
         this.terrain,

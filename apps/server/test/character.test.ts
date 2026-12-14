@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { appearance, Player } from "@rpg/protocol";
-import { animate, defaults } from "../src/character.ts";
+import { animateMovement, appearance, Player } from "@rpg/protocol";
+import { defaults } from "../src/character.ts";
 
 test("reject malformed names, invalid layer rows and client-owned animation fields", () => {
   const valid = { ...defaults(1), name: "Míra" };
@@ -58,19 +58,19 @@ test("animation follows server displacement, velocity, blocked steps and idle ti
   for (let i = 0; i < 8; i += 1) {
     const { x } = player;
     player.x -= 6;
-    animate(body, x, 0);
+    animateMovement(body, x, 0);
     assert.equal(player.left, true);
     assert.ok(player.frame >= 2 && player.frame <= 9);
   }
-  animate(body, player.x, 0);
+  animateMovement(body, player.x, 0);
   assert.equal(player.frame, 0);
-  animate(body, player.x, 560);
+  animateMovement(body, player.x, 560);
   assert.equal(player.frame, 1);
   player.grounded = false;
   body.vy = -50;
-  animate(body, player.x, 700);
+  animateMovement(body, player.x, 700);
   assert.equal(player.frame, 10);
   body.vy = 30;
-  animate(body, player.x, 800);
+  animateMovement(body, player.x, 800);
   assert.equal(player.frame, 11);
 });

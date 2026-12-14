@@ -386,7 +386,7 @@ export function fields(
         last = state.epoch;
       }
       if (garden) {
-        herd?.(garden, state.tick);
+        herd?.(garden, Math.floor(scene.time.now / 100));
       }
       return;
     }

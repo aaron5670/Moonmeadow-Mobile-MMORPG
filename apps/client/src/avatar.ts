@@ -19,9 +19,13 @@ export interface Nameplate {
   x: number;
   y: number;
 }
+type MovementPose = Pick<
+  InstanceType<typeof Player>,
+  "left" | "frame" | "foxX" | "foxY" | "foxRest"
+>;
 export class Avatar {
   readonly motion = new Motion();
-  private readonly petMotion = new Motion();
+  private readonly petMotion: Motion | undefined;
   private readonly sword: Phaser.GameObjects.Image;
   private readonly vest: Phaser.GameObjects.Image;
   private readonly fox: Phaser.GameObjects.Image;
@@ -36,6 +40,7 @@ export class Avatar {
   private readonly bounds: Nameplate = { x: 0, y: 0, width: 0 };
   private readonly nameColor: string;
   constructor(scene: Phaser.Scene, local: boolean, pet: () => void) {
+    this.petMotion = local ? undefined : new Motion();
     this.strike = new Strike(scene);
     this.nameColor = local ? "#91ffdc" : "#fff1c8";
     const depth = local ? 2.1 : 1.1;
@@ -98,9 +103,9 @@ export class Avatar {
   }
   private equipment(
     player: InstanceType<typeof Player>,
-    pose: ReturnType<Strike["sync"]>
+    pose: ReturnType<Strike["sync"]>,
+    left: boolean
   ) {
-    const left = player.swing ? player.swing < 0 : player.left;
     const dir = left ? -1 : 1;
     const basic = player.armor === "scale" ? 3 : 2;
     const armor = player.armor === "mantle" ? 7 : basic;
@@ -122,26 +127,33 @@ export class Avatar {
   }
   record(player: InstanceType<typeof Player>, stamp: number) {
     this.motion.push(player.x, player.y, stamp);
-    this.petMotion.push(player.foxX, player.foxY, stamp);
+    this.petMotion?.push(player.foxX, player.foxY, stamp);
   }
-  private companion(player: InstanceType<typeof Player>, playTime: number) {
-    const pet = this.petMotion.sample(playTime);
-    const rest = player.foxRest && !player.happy;
+  private companion(
+    player: InstanceType<typeof Player>,
+    playTime: number,
+    movement: MovementPose
+  ) {
+    const pet = this.petMotion?.sample(playTime, !player.foxRest);
+    const x = pet?.x ?? movement.foxX;
+    const y = pet?.y ?? movement.foxY;
+    const rest = movement.foxRest && !player.happy;
     const wave = Math.sin(this.fox.scene.time.now * 0.016);
     const lift = player.happy ? Math.abs(wave) * 6 : Math.max(0, wave) * 2;
     this.fox
       .setFrame(rest ? 1 : 0)
-      .setFlipX(pet.x > this.motion.x)
-      .setPosition(pet.x, pet.y - (rest ? 0 : Math.round(lift)));
-    this.heart.setVisible(player.happy).setPosition(pet.x, pet.y - 18);
+      .setFlipX(x > this.motion.x)
+      .setPosition(x, y - (rest ? 0 : Math.round(lift)));
+    this.heart.setVisible(player.happy).setPosition(x, y - 18);
   }
   sync(
     player: InstanceType<typeof Player>,
     camera: Phaser.Cameras.Scene2D.Camera,
     placed: Nameplate[],
-    playTime: number
+    playTime: number,
+    movement: MovementPose = player
   ) {
-    this.companion(player, playTime);
+    this.companion(player, playTime, movement);
     const inView =
       Math.abs(this.motion.x - camera.midPoint.x) <
         camera.width / (2 * camera.zoom) + 14 &&
@@ -164,19 +176,20 @@ export class Avatar {
       return;
     }
     const pose = this.fight(player);
-    this.equipment(player, pose);
+    const left = player.swing ? player.swing < 0 : movement.left;
+    this.equipment(player, pose, left);
     rows(player, this.offsets);
     let index = 0;
     for (const image of this.layers) {
       const frame =
-        (this.offsets[index] ?? 0) * FRAMES + (pose.frame || player.frame);
+        (this.offsets[index] ?? 0) * FRAMES + (pose.frame || movement.frame);
       if (frame !== this.frames[index]) {
         image.setFrame(frame);
         this.frames[index] = frame;
       }
       image
         .setPosition(this.motion.x + pose.lean * player.swing, this.motion.y)
-        .setFlipX(player.swing ? player.swing < 0 : player.left)
+        .setFlipX(left)
         .setScale(1, player.hp === 0 ? 0.3 : 1)
         .setAlpha(player.hp ? 1 : 0.5);
       index += 1;

@@ -4,16 +4,21 @@ import { STEP_MS } from "@rpg/protocol";
 // Smooth the clock offset, not the distance travelled by each character.
 export class Playback {
   private offset = Number.NaN;
-  private last = Number.NEGATIVE_INFINITY;
+  private latest = Number.NaN;
+  private lastFrame = Number.NEGATIVE_INFINITY;
   receive(stamp: number, now: number) {
-    const offset = now - stamp;
-    this.offset =
-      now - this.last > 250
-        ? offset
-        : this.offset + (offset - this.offset) * 0.05;
-    this.last = now;
+    this.latest = now - stamp;
   }
   at(now: number) {
+    // Only the newest packet in a burst can tell us the clock offset.
+    // Limit changes while rendering so stale packets cannot rewind playback.
+    if (!Number.isFinite(this.offset) || now - this.lastFrame > 1000) {
+      this.offset = this.latest;
+    } else {
+      const drift = (this.latest - this.offset) * 0.05;
+      this.offset += Math.max(-1, Math.min(1, drift));
+    }
+    this.lastFrame = now;
     return now - this.offset - 2 * STEP_MS;
   }
 }

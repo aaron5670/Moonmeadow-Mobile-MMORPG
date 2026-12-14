@@ -2,6 +2,7 @@ import type { Direction, Player } from "@rpg/protocol";
 import {
   HALF_WIDTH,
   HEIGHT,
+  INPUT_TIMEOUT_MS,
   jump,
   movement,
   solid,
@@ -24,7 +25,7 @@ export function acceptMove(
   if (!input.success) {
     return;
   }
-  body.expires = now + 400;
+  body.expires = now + INPUT_TIMEOUT_MS;
   const command = input.data;
   if (typeof command === "number") {
     body.axis = command;

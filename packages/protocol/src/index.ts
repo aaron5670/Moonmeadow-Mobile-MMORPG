@@ -10,6 +10,7 @@ import { COLUMNS, ROWS, TILE, WORLD_WIDTH } from "./movement.ts";
 import type { INGREDIENTS } from "./progression.ts";
 import { GEAR, trainIntent } from "./progression.ts";
 
+export * from "./companion.ts";
 export * from "./cottage.ts";
 export * from "./farm.ts";
 export * from "./hollow.ts";

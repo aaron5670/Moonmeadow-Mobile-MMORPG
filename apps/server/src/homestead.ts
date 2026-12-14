@@ -9,12 +9,14 @@ import type {
 import {
   ATTACK,
   advance,
+  animateMovement,
   DOOR,
   doorIntent,
   EVICTED,
   FARM,
   FARMED,
   farmIntent,
+  followFox,
   foodSeconds,
   HOME,
   HOME_WIDTH,
@@ -47,7 +49,6 @@ import {
   workIntent,
 } from "@rpg/protocol";
 import { z } from "zod";
-import { animate } from "./character.ts";
 import { clearing, clearingSky, ground } from "./clearing.ts";
 import { contents, displayCottage } from "./cottage.ts";
 import type { GardenData } from "./farm.ts";
@@ -55,7 +56,7 @@ import { cultivate, furnish } from "./farm.ts";
 import type { HomeRecord } from "./home-storage.ts";
 import type { Housing, Journey } from "./housing.ts";
 import { reject, reply, unavailable } from "./housing.ts";
-import { dayTick, followFox } from "./life.ts";
+import { dayTick } from "./life.ts";
 import { acceptMove } from "./physics.ts";
 
 interface Resident {
@@ -228,7 +229,7 @@ export function homeRoom(housing: Housing) {
           HOME_WIDTH
         );
         actor.player.vy = actor.vy;
-        animate(actor, old, this.clock.elapsedTime);
+        animateMovement(actor, old, this.clock.elapsedTime);
         followFox(actor.player, terrain, dt, old, HOME_WIDTH);
         actor.player.happy = this.clock.elapsedTime < actor.happyUntil;
       }

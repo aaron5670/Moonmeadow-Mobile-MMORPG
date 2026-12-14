@@ -143,6 +143,7 @@ class MeadowScene extends Phaser.Scene {
   private readonly prediction = new Prediction();
   private playback = new Playback();
   private leap = false;
+  private bond = 0;
   private readonly axis = controls(() => {
     this.leap = Boolean(this.room && !this.switching);
   }, this.lifetime.signal);
@@ -311,6 +312,7 @@ class MeadowScene extends Phaser.Scene {
     this.prediction.reset();
     this.leap = false;
     this.playback = new Playback();
+    this.bond = 0;
     this.room = undefined;
     this.axis.clear();
     this.audio?.reset();
@@ -456,6 +458,7 @@ class MeadowScene extends Phaser.Scene {
     });
     listen<JournalUpdate>(JOURNAL, (update) => this.quests?.sync(update));
     listen<Inventory>(INVENTORY, (items) => {
+      this.bond = items.bond ?? 0;
       this.audio?.items(items);
       this.inventory.items(items);
       this.hollow?.items(items);
@@ -579,7 +582,8 @@ class MeadowScene extends Phaser.Scene {
     }
   }
   private follow(
-    player: { x: number; y: number; grounded: boolean },
+    player: { x: number; y: number },
+    grounded: boolean,
     view: Avatar["motion"],
     world: WorldState,
     time: number,
@@ -608,7 +612,7 @@ class MeadowScene extends Phaser.Scene {
       this.focus = target;
       camera.setBounds(0, 0, mapWidth, mapHeight + (underground ? 180 : 0));
     }
-    if (player.grounded || Math.abs(this.focus - target) > height * 0.21) {
+    if (grounded || Math.abs(this.focus - target) > height * 0.21) {
       this.focus += (target - this.focus) * (1 - 0.78 ** (delta * 0.06));
     }
     const width = camera.width / zoom;
@@ -693,22 +697,24 @@ class MeadowScene extends Phaser.Scene {
     if (!self.hp || self.dashFrom || !this.terrain?.ready(self.x, self.y)) {
       this.prediction.reset();
       view.sample(playTime);
-    } else {
-      this.prediction.draw(
-        view,
-        self,
-        time,
-        insideRoom ? indoorGround : this.terrain.tile,
-        world.home ? HOME_WIDTH : WORLD_WIDTH
-      );
-      const foe = ROOMS[world.stage];
-      if (foe && inside(self)) {
-        view.x = Math.min(view.x, foe.x - 20);
-      }
-      if (inForest(self)) {
-        view.x = this.eventView?.limit(view.x) ?? view.x;
-      }
+      return self;
     }
+    const pose = this.prediction.draw(
+      view,
+      self,
+      time,
+      insideRoom ? indoorGround : this.terrain.tile,
+      world.home ? HOME_WIDTH : WORLD_WIDTH,
+      this.bond
+    );
+    const foe = ROOMS[world.stage];
+    if (foe && inside(self)) {
+      view.x = Math.min(view.x, foe.x - 20);
+    }
+    if (inForest(self)) {
+      view.x = this.eventView?.limit(view.x) ?? view.x;
+    }
+    return pose;
   }
   override update(time: number, delta: number) {
     const { room } = this;
@@ -745,8 +751,24 @@ class MeadowScene extends Phaser.Scene {
         room.state.simulationMs
       );
       const view = local.motion;
-      this.positionLocal(self, view, room.state, time, playTime, insideRoom);
-      this.follow(self, view, room.state, time, delta, insideRoom);
+      const pose = this.positionLocal(
+        self,
+        view,
+        room.state,
+        time,
+        playTime,
+        insideRoom
+      );
+      this.audio?.footsteps(view.x, pose, self.hp);
+      this.follow(
+        self,
+        pose.grounded,
+        view,
+        room.state,
+        time,
+        delta,
+        insideRoom
+      );
       this.combat?.draw(room.state, self, time, playTime);
       if (!room.state.home) {
         this.lighting(room.state, nearLamp(self));
@@ -767,7 +789,7 @@ class MeadowScene extends Phaser.Scene {
         this.online = players.size;
         status.textContent = `${players.size} online`;
       }
-      local.sync(self, camera, this.placed, playTime);
+      local.sync(self, camera, this.placed, playTime, pose);
     }
     players.forEach((player, id) => {
       if (
@@ -777,7 +799,10 @@ class MeadowScene extends Phaser.Scene {
         (!room.state.home || roomAt(player) === insideRoom)
       ) {
         const other = this.avatar(id, false, player, room.state.simulationMs);
-        other.motion.sample(playTime);
+        other.motion.sample(
+          playTime,
+          player.grounded && !player.dashFrom && player.hp > 0
+        );
         other.sync(player, camera, this.placed, playTime);
       }
     });

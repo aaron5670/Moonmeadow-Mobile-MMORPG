@@ -1,6 +1,7 @@
 import type { WorldState } from "@rpg/protocol";
 import { DAY_MS, FLOOR } from "@rpg/protocol";
 import type Phaser from "phaser";
+import { DayClock } from "./day-clock";
 import { glow, paint, pixel } from "./scenery";
 
 type Image = Phaser.GameObjects.Image;
@@ -89,17 +90,12 @@ export function livingWorld(scene: Phaser.Scene) {
       .setDepth(i % 3 ? 0.3 : 2.8)
       .setScale(i % 2 ? 0.5 : 1)
   );
-  let lastTick = -1;
-  let received = 0;
+  const day = new DayClock();
   let seconds = 0;
   let phase = 0;
   let brightness = 0;
   function clock(tick: number, time: number) {
-    if (tick !== lastTick) {
-      lastTick = tick;
-      received = time;
-    }
-    seconds = tick / 10 + Math.min(0.1, (time - received) / 1000);
+    seconds = day.seconds(tick, time);
     phase = (seconds * 1000) / DAY_MS;
     brightness = Math.max(
       0,
